@@ -1,0 +1,890 @@
+openapi: 3.0.3
+info:
+  title: Node.js Modular Base API
+  version: 1.0.0
+  description: |
+    REST API for the Node.js Modular Base Codebase.
+    All endpoints return a uniform response envelope.
+    Protected endpoints require a Bearer JWT (RS256 access token).
+
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # ── Envelope ──────────────────────────────────────────
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+        meta:
+          type: object
+          properties:
+            page: { type: integer }
+            size: { type: integer }
+            total: { type: integer }
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code: { type: string, example: USER_NOT_FOUND }
+            message: { type: string, example: User not found }
+            correlationId: { type: string, example: req-abc123 }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+
+    # ── Auth ──────────────────────────────────────────────
+    RegisterRequest:
+      type: object
+      required: [email, password, firstName, lastName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        firstName: { type: string }
+        lastName: { type: string }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+
+    TokenResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        expiresIn: { type: integer, example: 900 }
+
+    RefreshRequest:
+      type: object
+      description: Refresh token sent via HttpOnly cookie (automatic) or body.
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string }
+        password: { type: string, minLength: 8 }
+
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+
+    # ── User ──────────────────────────────────────────────
+    UserProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        firstName: { type: string }
+        lastName: { type: string }
+        displayName: { type: string, nullable: true }
+        avatarUrl: { type: string, nullable: true }
+        locale: { type: string, example: en }
+        timezone: { type: string, example: UTC }
+        status: { type: string, enum: [active, suspended, banned] }
+        emailVerified: { type: boolean }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        displayName: { type: string }
+        locale: { type: string }
+        timezone: { type: string }
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 8 }
+
+    Session:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        deviceInfo: { type: string, nullable: true }
+        ipAddress: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+
+    # ── RBAC ──────────────────────────────────────────────
+    Role:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: ADMIN }
+        name: { type: string, example: Administrator }
+        description: { type: string, nullable: true }
+        isSystem: { type: boolean }
+        permissionCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    CreateRoleRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+
+    Permission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: employee.view.all }
+        module: { type: string, example: employee }
+        description: { type: string, nullable: true }
+
+    AssignPermissionsRequest:
+      type: object
+      required: [permissionIds]
+      properties:
+        permissionIds:
+          type: array
+          items: { type: string, format: uuid }
+
+    AssignRolesRequest:
+      type: object
+      required: [roleIds]
+      properties:
+        roleIds:
+          type: array
+          items: { type: string, format: uuid }
+
+    # ── Settings ──────────────────────────────────────────
+    Setting:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, example: app.locale.default }
+        value: {}
+        type: { type: string, enum: [string, number, boolean, array, object] }
+        group: { type: string, example: app }
+        isPublic: { type: boolean }
+        description: { type: string, nullable: true }
+        updatedAt: { type: string, format: date-time }
+
+    UpdateSettingRequest:
+      type: object
+      required: [value]
+      properties:
+        value: {}
+
+    # ── Storage ───────────────────────────────────────────
+    FileMetadata:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        originalName: { type: string }
+        publicUrl: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        provider: { type: string, enum: [local, s3, gcs] }
+        createdAt: { type: string, format: date-time }
+
+    # ── Audit Log ─────────────────────────────────────────
+    AuditLog:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, nullable: true }
+        actorEmail: { type: string, nullable: true }
+        action: { type: string, example: user.update }
+        entityType: { type: string, nullable: true }
+        entityId: { type: string, nullable: true }
+        before: { type: object, nullable: true }
+        after: { type: object, nullable: true }
+        ipAddress: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    # ── Notifications ─────────────────────────────────────
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        title: { type: string }
+        body: { type: string }
+        channel: { type: string, enum: [inapp, email, push, sms] }
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    # ── Health ────────────────────────────────────────────
+    HealthStatus:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        database: { type: string, enum: [ok, down] }
+        cache: { type: string, enum: [ok, down] }
+        uptime: { type: number }
+
+# ── Paths ─────────────────────────────────────────────────
+paths:
+
+  # ── Health ───────────────────────────────────────────────
+  /health:
+    get:
+      tags: [Health]
+      summary: System health check
+      security: []
+      responses:
+        '200':
+          description: System is healthy
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/HealthStatus' }
+
+  # ── i18n ─────────────────────────────────────────────────
+  /i18n/{lang}:
+    get:
+      tags: [i18n]
+      summary: Get locale translation file
+      security: []
+      parameters:
+        - name: lang
+          in: path
+          required: true
+          schema: { type: string, example: en }
+      responses:
+        '200':
+          description: Translation key-value pairs
+          content:
+            application/json:
+              schema:
+                type: object
+
+  # ── Settings (public) ────────────────────────────────────
+  /settings/public:
+    get:
+      tags: [Settings]
+      summary: Get all public settings (no auth required)
+      security: []
+      responses:
+        '200':
+          description: Public settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Setting' }
+
+  # ── Auth ─────────────────────────────────────────────────
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201': { description: Account created. Verification email queued. }
+        '409': { description: Email already exists }
+        '400': { description: Validation error }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and receive token pair
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { description: Invalid credentials or unverified account }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token and get new access token
+      security: []
+      description: Refresh token read from HttpOnly cookie.
+      responses:
+        '200':
+          description: New token pair issued
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { description: Invalid or expired refresh token }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout current device session
+      security:
+        - BearerAuth: []
+      responses:
+        '204': { description: Logged out }
+
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Logout all device sessions
+      security:
+        - BearerAuth: []
+      responses:
+        '204': { description: All sessions revoked }
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request password reset email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ForgotPasswordRequest' }
+      responses:
+        '200': { description: Reset email queued (always 200 to prevent email enumeration) }
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset password using token from email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPasswordRequest' }
+      responses:
+        '200': { description: Password reset. All sessions revoked. }
+        '400': { description: Invalid or expired token }
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify email address
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyEmailRequest' }
+      responses:
+        '200': { description: Email verified }
+        '400': { description: Invalid or expired token }
+
+  # ── User (self-service) ──────────────────────────────────
+  /users/me:
+    get:
+      tags: [User]
+      summary: Get own profile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/UserProfile' }
+    patch:
+      tags: [User]
+      summary: Update own profile
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/UserProfile' }
+
+  /users/me/change-password:
+    post:
+      tags: [User]
+      summary: Change own password
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '200': { description: Password changed. All sessions revoked. }
+        '422': { description: Current password incorrect }
+
+  /users/me/avatar:
+    post:
+      tags: [User]
+      summary: Upload avatar image
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/FileMetadata' }
+        '422': { description: Unsupported file type or size exceeded }
+
+  /users/me/sessions:
+    get:
+      tags: [User]
+      summary: List active sessions
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Session' }
+
+  /users/me/sessions/{id}:
+    delete:
+      tags: [User]
+      summary: Revoke a specific session
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Session revoked }
+        '404': { description: Session not found }
+
+  /users:
+    get:
+      tags: [User]
+      summary: List all users (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+        - { name: sort, in: query, schema: { type: string, example: createdAt:desc } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, suspended, banned] } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/UserProfile' }
+
+  /users/{id}:
+    get:
+      tags: [User]
+      summary: Get user by ID (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/UserProfile' }
+        '404': { description: User not found }
+
+  /users/{id}/status:
+    patch:
+      tags: [User]
+      summary: Update user status (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, suspended, banned] }
+      responses:
+        '200': { description: Status updated }
+        '404': { description: User not found }
+
+  /users/{id}/roles:
+    post:
+      tags: [User]
+      summary: Assign roles to user (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignRolesRequest' }
+      responses:
+        '200': { description: Roles assigned }
+
+  # ── RBAC ─────────────────────────────────────────────────
+  /roles:
+    get:
+      tags: [RBAC]
+      summary: List all roles
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Role' }
+    post:
+      tags: [RBAC]
+      summary: Create a new role
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRoleRequest' }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/Role' }
+        '409': { description: Role code already exists }
+
+  /roles/{id}:
+    patch:
+      tags: [RBAC]
+      summary: Update role name/description
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        '200': { description: Role updated }
+        '404': { description: Role not found }
+    delete:
+      tags: [RBAC]
+      summary: Delete a role (system roles cannot be deleted)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Role deleted }
+        '422': { description: Cannot delete a system role or role with active users }
+
+  /roles/{id}/permissions:
+    post:
+      tags: [RBAC]
+      summary: Set permissions on a role (replaces existing)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignPermissionsRequest' }
+      responses:
+        '200': { description: Permissions updated }
+
+  /permissions:
+    get:
+      tags: [RBAC]
+      summary: List all permissions (grouped by module)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Permission' }
+
+  # ── Settings ─────────────────────────────────────────────
+  /settings:
+    get:
+      tags: [Settings]
+      summary: List all settings (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: group, in: query, schema: { type: string } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Setting' }
+
+  /settings/{key}:
+    patch:
+      tags: [Settings]
+      summary: Update a setting value (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSettingRequest' }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/Setting' }
+        '404': { description: Setting key not found }
+
+  # ── Storage ──────────────────────────────────────────────
+  /files/upload:
+    post:
+      tags: [Storage]
+      summary: Upload a file
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/FileMetadata' }
+        '422': { description: File too large or unsupported type }
+
+  /files/{id}:
+    get:
+      tags: [Storage]
+      summary: Get file metadata and download URL
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data: { $ref: '#/components/schemas/FileMetadata' }
+        '404': { description: File not found }
+
+  # ── Audit Log ────────────────────────────────────────────
+  /audit-logs:
+    get:
+      tags: [Audit]
+      summary: Query audit log (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+        - { name: actorId, in: query, schema: { type: string, format: uuid } }
+        - { name: entityType, in: query, schema: { type: string } }
+        - { name: entityId, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AuditLog' }
+
+  # ── Notifications ────────────────────────────────────────
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Get own notifications
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+        - { name: unreadOnly, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Notification' }
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Marked as read }
+        '404': { description: Notification not found }
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { description: All notifications marked as read }
