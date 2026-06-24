@@ -1,0 +1,18 @@
+// Typed domain event map — add new events here as you add modules
+
+export interface DomainEvents {
+  'user.registered': { userId: string; email: string; firstName: string };
+  'user.verified': { userId: string; email: string };
+  'user.status_changed': { userId: string; oldStatus: string; newStatus: string };
+  'role.created': { roleId: string; code: string; name: string; createdBy: string };
+  'role.updated': { roleId: string; changes: Record<string, unknown> };
+  'role.deleted': { roleId: string; code: string };
+  'role.assigned': { userId: string; roleId: string; assignedBy: string };
+  'role.revoked': { userId: string; roleId: string; revokedBy: string };
+  'permission.assigned': { roleId: string; permissionIds: string[]; assignedBy: string };
+  'setting.updated': { key: string; oldValue: unknown; newValue: unknown; updatedBy: string };
+  'file.uploaded': { fileId: string; uploadedBy: string; mimeType: string };
+  'notification.created': { notificationId: string; userId: string; type: string };
+  'password.reset': { userId: string; email: string };
+  'email.verified': { userId: string; email: string };
+}

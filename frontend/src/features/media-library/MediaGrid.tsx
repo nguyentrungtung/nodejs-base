@@ -1,0 +1,38 @@
+import { useTranslation } from 'react-i18next';
+import { FileCard } from './FileCard';
+import type { FileMeta } from '@entities/file/file.types';
+
+interface Props {
+  files: FileMeta[];
+  isLoading: boolean;
+}
+
+export function MediaGrid({ files, isLoading }: Props) {
+  const { t } = useTranslation();
+
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+        {Array.from({ length: 10 }).map((_, i) => (
+          <div key={i} className="rounded-lg border border-gray-200 bg-gray-50 h-40 animate-pulse" />
+        ))}
+      </div>
+    );
+  }
+
+  if (files.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+        <p className="text-sm">{t('ui.users.emptyMessage')}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+      {files.map((file) => (
+        <FileCard key={file.id} file={file} />
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,224 @@
+import * as userRepo from './user.repository';
+import { hashPassword, verifyPassword } from '@common/utils/hash.util';
+import {
+  UnauthorizedException,
+  NotFoundException,
+  ForbiddenException,
+  UnprocessableException,
+  ConflictException,
+} from '@common/exception';
+import { prisma } from '@common/db/prisma';
+import { UpdateProfileDto, ChangePasswordDto } from './user.schema';
+import { PaginationQuery } from '@common/utils/pagination.util';
+
+export async function getMyProfile(userId: string) {
+  const user = await userRepo.findById(userId);
+  if (!user) throw new NotFoundException('User not found');
+  return user;
+}
+
+export async function updateProfile(userId: string, dto: UpdateProfileDto) {
+  const user = await userRepo.findById(userId);
+  if (!user) throw new NotFoundException('User not found');
+  const result = await userRepo.updateUser(userId, { ...dto, updatedBy: userId });
+  try {
+    await require('../audit/index').auditLog('user.profile_updated', { actorId: userId, entityType: 'User', entityId: userId });
+  } catch {}
+  return result;
+}
+
+export async function changePassword(userId: string, dto: ChangePasswordDto) {
+  const rawUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { passwordHash: true },
+  });
+  if (!rawUser) throw new NotFoundException('User not found');
+  if (!rawUser.passwordHash) {
+    throw new UnauthorizedException('This account uses social login and has no password to change');
+  }
+  const valid = await verifyPassword(dto.currentPassword, rawUser.passwordHash);
+  if (!valid) throw new UnauthorizedException('Current password is incorrect');
+  const newHash = await hashPassword(dto.newPassword);
+  await userRepo.updateUser(userId, { passwordHash: newHash, updatedBy: userId });
+  try {
+    await require('../audit/index').auditLog('user.password_changed', { actorId: userId, entityType: 'User', entityId: userId });
+  } catch {}
+}
+
+export async function getMySessions(userId: string) {
+  return prisma.refreshToken.findMany({
+    where: {
+      userId,
+      revokedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    select: {
+      id: true,
+      deviceInfo: true,
+      ipAddress: true,
+      createdAt: true,
+      expiresAt: true,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function revokeSession(userId: string, sessionId: string) {
+  const token = await prisma.refreshToken.findUnique({ where: { id: sessionId } });
+  if (!token) throw new NotFoundException('Session not found');
+  if (token.userId !== userId) throw new ForbiddenException("Cannot revoke another user's session");
+  await prisma.refreshToken.update({
+    where: { id: sessionId },
+    data: { revokedAt: new Date() },
+  });
+}
+
+export async function listUsers(query: PaginationQuery & { search?: string }) {
+  return userRepo.listUsers(query);
+}
+
+export async function getUserById(userId: string) {
+  const user = await userRepo.findById(userId);
+  if (!user) throw new NotFoundException('User not found');
+  return user;
+}
+
+export async function updateUserStatus(userId: string, status: string, actorId: string) {
+  const user = await userRepo.findById(userId);
+  if (!user) throw new NotFoundException('User not found');
+  await userRepo.updateStatus(userId, status, actorId);
+  try {
+    await require('../audit/index').auditLog('user.status_changed', { actorId: actorId, entityType: 'User', entityId: userId });
+  } catch {}
+}
+
+export async function adminCreateUser(
+  dto: {
+    email: string;
+    password?: string;
+    temporaryPassword?: string;
+    firstName: string;
+    lastName: string;
+    username?: string | null;
+    phoneNumber?: string | null;
+    address?: string | null;
+    city?: string | null;
+    country?: string | null;
+    ranking?: string | null;
+    points?: number;
+    roleIds?: string[];
+    roleId?: string;
+    status?: string;
+  },
+  actorId: string,
+) {
+  const password = dto.password ?? dto.temporaryPassword;
+  if (!password) throw new UnprocessableException('password', 'Password is required');
+  const existing = await userRepo.findByEmail(dto.email);
+  if (existing) throw new ConflictException('Email already in use');
+  const passwordHash = await hashPassword(password);
+  const roleIds = dto.roleIds ?? (dto.roleId ? [dto.roleId] : []);
+  const user = await userRepo.createUser({
+    email: dto.email,
+    passwordHash,
+    firstName: dto.firstName,
+    lastName: dto.lastName,
+    username: dto.username,
+    phoneNumber: dto.phoneNumber,
+    address: dto.address,
+    city: dto.city,
+    country: dto.country,
+    ranking: dto.ranking,
+    points: dto.points,
+    status: dto.status,
+    emailVerified: true,
+    createdBy: actorId,
+  });
+  if (roleIds.length > 0) {
+    await prisma.userRole.createMany({
+      data: roleIds.map((roleId) => ({ userId: user.id, roleId, assignedBy: actorId })),
+      skipDuplicates: true,
+    });
+  }
+  try {
+    await require('../audit/index').auditLog('user.created', { actorId, entityType: 'User', entityId: user.id });
+  } catch {}
+  return user;
+}
+
+export async function adminUpdateUser(
+  userId: string,
+  dto: {
+    firstName?: string;
+    lastName?: string;
+    displayName?: string;
+    username?: string | null;
+    phoneNumber?: string | null;
+    address?: string | null;
+    city?: string | null;
+    country?: string | null;
+    ranking?: string | null;
+    points?: number;
+    locale?: string;
+    timezone?: string;
+    roleIds?: string[];
+    roleId?: string;
+    status?: string;
+  },
+  actorId: string,
+) {
+  const user = await userRepo.findById(userId);
+  if (!user) throw new NotFoundException('User not found');
+
+  // Only pass fields that exist in the User schema to avoid Prisma unknown-field errors
+  const updated = await userRepo.updateUser(userId, {
+    ...(dto.firstName !== undefined && { firstName: dto.firstName }),
+    ...(dto.lastName !== undefined && { lastName: dto.lastName }),
+    ...(dto.displayName !== undefined && { displayName: dto.displayName }),
+    ...(dto.username !== undefined && { username: dto.username }),
+    ...(dto.phoneNumber !== undefined && { phoneNumber: dto.phoneNumber }),
+    ...(dto.address !== undefined && { address: dto.address }),
+    ...(dto.city !== undefined && { city: dto.city }),
+    ...(dto.country !== undefined && { country: dto.country }),
+    ...(dto.ranking !== undefined && { ranking: dto.ranking }),
+    ...(dto.points !== undefined && { points: dto.points }),
+    ...(dto.locale !== undefined && { locale: dto.locale }),
+    ...(dto.timezone !== undefined && { timezone: dto.timezone }),
+    updatedBy: actorId,
+  });
+
+  // Accept both roleId (singular from frontend) and roleIds (array)
+  const roleIds = dto.roleIds ?? (dto.roleId ? [dto.roleId] : undefined);
+  if (roleIds !== undefined) {
+    await prisma.userRole.deleteMany({ where: { userId } });
+    if (roleIds.length > 0) {
+      await prisma.userRole.createMany({
+        data: roleIds.map((roleId) => ({ userId, roleId, assignedBy: actorId })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  // Status is a separate concern — update only when provided
+  if (dto.status !== undefined) {
+    await userRepo.updateStatus(userId, dto.status, actorId);
+  }
+
+  try {
+    await require('../audit/index').auditLog('user.updated', { actorId, entityType: 'User', entityId: userId });
+  } catch {}
+  return updated;
+}
+
+export async function adminDeleteUser(userId: string, actorId: string) {
+  const user = await userRepo.findById(userId);
+  if (!user) throw new NotFoundException('User not found');
+  if (userId === actorId) throw new ForbiddenException('Cannot delete your own account');
+  await prisma.user.update({
+    where: { id: userId },
+    data: { deletedAt: new Date(), updatedBy: actorId },
+  });
+  try {
+    await require('../audit/index').auditLog('user.deleted', { actorId, entityType: 'User', entityId: userId });
+  } catch {}
+}

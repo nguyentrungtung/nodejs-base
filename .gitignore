@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.npm
+
+# Build outputs
+dist/
+build/
+.next/
+.vite/
+.turbo/
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Prisma
+.prisma/client/
+prisma/migrations/
+
+# Uploads (local storage dev)
+backend/uploads/
+
+# JWT keys
+backend/config/certs/private.pem
+backend/config/certs/public.pem
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript
+*.tsbuildinfo

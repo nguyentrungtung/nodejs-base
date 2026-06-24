@@ -1,0 +1,192 @@
+import express, { Express } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import pinoHttp from 'pino-http';
+import passport from 'passport';
+import cookieParser from 'cookie-parser';
+import { config } from './config/env.config';
+import { swaggerDefinition } from './config/swagger.config';
+import { logger } from './common/logger/logger';
+import { correlationIdMiddleware } from './common/middleware/correlation-id.middleware';
+import { errorHandler } from './common/middleware/error-handler.middleware';
+import { authenticatedRateLimit } from './common/middleware/rate-limit.middleware';
+import { i18nMiddleware } from './modules/i18n/i18n.middleware';
+
+function safeRegister(
+  app: Express,
+  path: string,
+  routerFile: string,
+  routerName: string
+): void {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const mod = require(routerFile);
+    const router = mod[routerName];
+    if (router) {
+      app.use(path, router);
+    }
+  } catch {
+    // Module not yet implemented — skip registration
+  }
+}
+
+export function createApp(): Express {
+  const app = express();
+
+  // Trust proxy (for rate limiting behind Nginx/load balancer)
+  app.set('trust proxy', 1);
+
+  // Security
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+
+  // CORS
+  app.use(
+    cors({
+      origin: config.cors.origins,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID'],
+    })
+  );
+
+  // Cookie parser (required for signed oauth_state cookie)
+  app.use(cookieParser(config.oauth.stateSecret));
+
+  // Passport (OAuth strategies — stateless, no sessions)
+  try {
+    const { googleStrategy } = require('./modules/auth/oauth/google.strategy');
+    const { facebookStrategy } = require('./modules/auth/oauth/facebook.strategy');
+    passport.use('google', googleStrategy);
+    passport.use('facebook', facebookStrategy);
+    app.use(passport.initialize());
+  } catch {
+    // OAuth strategies not yet configured — skip registration
+  }
+
+  // i18n (must be before route handlers)
+  app.use(i18nMiddleware);
+
+  // Correlation ID (must be before request logging)
+  app.use(correlationIdMiddleware);
+
+  // Request logging
+  if (!config.isTest) {
+    app.use(
+      pinoHttp({
+        logger,
+        customProps: (req) => ({ correlationId: (req as express.Request).correlationId }),
+        customSuccessMessage: (req, res) =>
+          `${req.method} ${req.url} ${res.statusCode}`,
+        customErrorMessage: (req, res, err) =>
+          `${req.method} ${req.url} ${res.statusCode} - ${err.message}`,
+      })
+    );
+  }
+
+  // Rate limiting for authenticated routes
+  app.use('/api/v1', authenticatedRateLimit);
+
+  // Body parsing
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+  // Static file serving for local uploads
+  app.use('/uploads', express.static(config.storage.uploadDir));
+
+  // ── Module Routers ──────────────────────────────────────────────
+  // Registered via safeRegister to gracefully skip unimplemented modules.
+
+  // Health check (always first)
+  safeRegister(app, '/api/v1', './modules/health/health.routes', 'healthRouter');
+
+  // Auth
+  safeRegister(app, '/api/v1/auth', './modules/auth/auth.routes', 'authRouter');
+
+  // User
+  safeRegister(app, '/api/v1', './modules/user/user.routes', 'userRouter');
+
+  // RBAC
+  safeRegister(app, '/api/v1', './modules/rbac/rbac.routes', 'rbacRouter');
+
+  // Settings
+  safeRegister(app, '/api/v1/settings', './modules/settings/settings.routes', 'settingsRouter');
+
+  // Storage
+  safeRegister(app, '/api/v1/files', './modules/storage/storage.routes', 'storageRouter');
+  safeRegister(app, '/api/v1/folders', './modules/storage/folder/folder.routes', 'folderRouter');
+
+  // i18n
+  safeRegister(app, '/api/v1/i18n', './modules/i18n/i18n.routes', 'i18nRouter');
+
+  // Audit
+  safeRegister(app, '/api/v1/audit-logs', './modules/audit/audit.routes', 'auditRouter');
+
+  // Notification
+  safeRegister(
+    app,
+    '/api/v1/notifications',
+    './modules/notification/notification.routes',
+    'notificationRouter'
+  );
+
+  // ── Domain Event Listeners ─────────────────────────────────────
+  // Wire up module-level listeners after all routes are registered.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { registerUserListeners } = require('./modules/user/user.listeners');
+    registerUserListeners();
+  } catch {
+    // user listeners not yet implemented — skip
+  }
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { registerNotificationListeners } = require('./modules/notification/notification.listeners');
+    registerNotificationListeners();
+  } catch {
+    // notification listeners not yet implemented — skip
+  }
+
+  // Dev-only utilities (never exposed in production)
+  if (config.isDev) {
+    const devRouter = express.Router();
+    devRouter.post('/verify-email/:userId', async (req, res) => {
+      const { prisma: db } = await import('./common/db/prisma');
+      await db.user.update({
+        where: { id: req.params['userId'] },
+        data: { emailVerified: true },
+      });
+      res.json({ success: true, data: { message: 'Email verified (dev bypass)' } });
+    });
+    app.use('/api/dev', devRouter);
+    logger.warn('Dev-only routes enabled at /api/dev — disable in production');
+  }
+
+  // OpenAPI docs (non-production only)
+  if (!config.isProd) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const swaggerJsdoc = require('swagger-jsdoc');
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const swaggerUi = require('swagger-ui-express');
+
+      const swaggerSpec = swaggerJsdoc({
+        definition: swaggerDefinition,
+        apis: ['./src/modules/**/*.routes.ts', './src/modules/**/*.routes.js'],
+      });
+
+      app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+    } catch {
+      // swagger packages not yet installed — skip docs
+    }
+  }
+
+  // Error handler (MUST be last)
+  app.use(errorHandler);
+
+  return app;
+}

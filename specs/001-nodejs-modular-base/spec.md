@@ -209,12 +209,23 @@ Every sensitive action (create, update, delete on critical entities; login attem
 - **FR-041**: Background tasks (email sending, notifications) MUST be dispatched to a job queue and MUST NOT block request processing.
 - **FR-042**: All error responses MUST follow a uniform structure with an error code, human-readable message, and correlation ID.
 
+#### Social OAuth Login (auth module extension)
+
+- **FR-043**: System MUST allow users to register and login via Google OAuth 2.0 without requiring a password.
+- **FR-044**: System MUST allow users to register and login via Facebook OAuth 2.0 without requiring a password.
+- **FR-045**: When a social login email matches an existing local account, the OAuth provider MUST be linked to that account — no duplicate user created.
+- **FR-046**: After successful OAuth callback, the system MUST issue the same standard JWT TokenPair (access token + refresh token) used by email/password login — no OAuth token is ever exposed to the client.
+- **FR-047**: OAuth state parameter MUST be validated via a short-lived signed cookie (30s TTL) to prevent CSRF — no server-side session required.
+- **FR-048**: Users authenticated via OAuth MUST be subject to the same RBAC permission system as email/password users.
+- **FR-049**: Failed OAuth logins (provider error, email unavailable) MUST redirect the frontend to `/login?error=oauth_failed` with no token issued.
+
 ### Key Entities
 
 - **User**: Represents a registered account. Has identity (email, password hash), profile (name, avatar, locale, timezone), status (active, suspended, banned), and associations with roles.
 - **Role**: A named collection of permissions. Has a unique code, name, and a system flag that prevents deletion of built-in roles.
 - **Permission**: An atomic right to perform one action. Has a unique code (`module.action[.scope]`), module grouping, and description. Managed by developers via migrations/seeds.
 - **Session (Refresh Token)**: Represents an active device session. Linked to a user, stores token hash, device info, IP, expiry, and revocation status.
+- **OAuthProvider**: Links a user account to an external OAuth identity. Stores provider name (`google` | `facebook`), provider-issued user ID, and token metadata. A user may have multiple providers linked. Unique per (provider, providerId) pair.
 - **Setting**: A dynamic configuration entry. Has a key, JSON value, type, group, public flag, and audit metadata.
 - **File**: Metadata record for an uploaded file. Stores file ID, original name, storage path/URL, MIME type, size, and uploader reference.
 - **AuditLog**: Immutable record of a sensitive operation. Captures actor, action, entity, before/after snapshots, request context, and timestamp.

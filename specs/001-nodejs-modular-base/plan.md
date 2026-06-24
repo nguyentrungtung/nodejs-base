@@ -103,7 +103,10 @@ backend/
 │   │   │   ├── auth.schema.ts           # Zod schemas (RegisterDto, LoginDto, etc.)
 │   │   │   ├── auth.jobs.ts             # BullMQ job handlers (send-verification-email, etc.)
 │   │   │   ├── auth.listeners.ts        # DomainEvent listeners
-│   │   │   ├── auth.types.ts            # TokenPair, JwtPayload, etc.
+│   │   │   ├── auth.types.ts            # TokenPair, JwtPayload, OAuthProfile, etc.
+│   │   │   ├── oauth/
+│   │   │   │   ├── google.strategy.ts   # Passport GoogleStrategy (stateless, session:false)
+│   │   │   │   └── facebook.strategy.ts # Passport FacebookStrategy (stateless, session:false)
 │   │   │   └── index.ts                 # PUBLIC: verifyAccessToken, getCurrentUserId
 │   │   ├── user/
 │   │   │   ├── user.controller.ts
@@ -577,6 +580,113 @@ Tasks are ordered by dependency layer — infrastructure first, then core securi
 90. OpenAPI docs: `swagger-jsdoc` annotations on all routes
 91. `docs/CHANGELOG.md` + `docs/work-log/2026-06.md`
 92. `README.md` with full setup instructions
+
+---
+
+---
+
+## Phase 11: Social OAuth Login (FR-043–FR-049)
+
+**Scope**: Extend the existing auth module with stateless Google and Facebook OAuth — no sessions added, same JWT TokenPair returned.
+
+### Design Decision: Stateless OAuth (no express-session)
+
+OAuth requires a redirect callback, which introduces 2 challenges solved without sessions:
+
+| Challenge | Solution |
+|---|---|
+| CSRF / state validation | Signed cookie (`oauth_state`, 30s TTL, `sameSite: lax`) set at redirect start, verified at callback |
+| Returning JWT to SPA | After callback, set `refresh_token` in existing httpOnly cookie; redirect to `FRONTEND_URL/auth/callback?access_token=xxx` |
+
+Passport.js is used with `{ session: false }` — no `express-session` dependency.
+
+### New Dependencies
+
+```
+passport  passport-google-oauth20  passport-facebook
+@types/passport  @types/passport-google-oauth20  @types/passport-facebook
+```
+
+### New Environment Variables
+
+```
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+FACEBOOK_APP_ID=
+FACEBOOK_APP_SECRET=
+OAUTH_CALLBACK_BASE_URL=http://localhost:4000   # backend URL used in redirect URIs
+FRONTEND_URL=http://localhost:3000               # already exists, reused for redirect after callback
+```
+
+### New DB Model (add to Prisma schema)
+
+```prisma
+model OAuthProvider {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  provider     String                          // "google" | "facebook"
+  providerId   String    @map("provider_id")  // provider's user ID
+  accessToken  String?   @map("access_token")
+  refreshToken String?   @map("refresh_token")
+  expiresAt    DateTime? @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerId])
+  @@map("tbl_oauth_providers")
+}
+```
+
+Also add to `User` model: `oauthProviders OAuthProvider[]`
+
+### New Routes (append to auth.routes.ts)
+
+```
+GET  /api/v1/auth/google              → set oauth_state cookie → redirect to Google
+GET  /api/v1/auth/google/callback     → verify state → oauthLogin → set cookie → redirect frontend
+GET  /api/v1/auth/facebook            → set oauth_state cookie → redirect to Facebook
+GET  /api/v1/auth/facebook/callback   → verify state → oauthLogin → set cookie → redirect frontend
+```
+
+Rate limit: `publicRateLimit` on all 4 routes. No `auth` middleware (public by nature).
+
+### New Service Method (auth.service.ts)
+
+```typescript
+async oauthLogin(provider: 'google' | 'facebook', profile: OAuthProfile): Promise<TokenPair>
+// 1. findByEmail → link if exists, createUser (passwordHash: null, emailVerified: true) if not
+// 2. upsert tbl_oauth_providers record
+// 3. load permissions via rbacModule.getUserPermissions (same as email login)
+// 4. jwtUtil.signPair → return TokenPair (identical to email/password path)
+```
+
+### New Repository Methods (auth.repository.ts)
+
+```typescript
+upsertOAuthProvider(data: { userId, provider, providerId, accessToken?, refreshToken?, expiresAt? })
+findOAuthProvider(provider: string, providerId: string): OAuthProvider | null
+```
+
+### OAuthProfile type (auth.types.ts)
+
+```typescript
+type OAuthProfile = { id: string; email: string; firstName: string; lastName: string; avatarUrl?: string }
+```
+
+### New Frontend Route
+
+`/auth/callback` — reads `?access_token=` from query, calls `setToken()` in Zustand store, navigates to `/`. Added to `router.tsx` as a public route.
+LoginPage gets two buttons: "Đăng nhập với Google" and "Đăng nhập với Facebook" — both are `<a href="/api/v1/auth/google">` (not fetch calls, must be real browser redirect).
+
+### Layer 17: OAuth Login (new layer in build sequence)
+
+93. Migration: `add_oauth_providers_table`
+94. Prisma schema: OAuthProvider model + User relation update
+95. Passport strategies: google.strategy.ts + facebook.strategy.ts
+96. Auth service: `oauthLogin()` method + OAuth repository methods
+97. Auth routes: 4 OAuth routes with state cookie + callback redirect
+98. Frontend: OAuthCallbackPage + social buttons on LoginPage
 
 ---
 

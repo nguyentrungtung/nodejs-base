@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+coverage/
+.prisma/client/
+.vite/
+__pycache__/
+.git/
+uploads/
+*.log
+*.lock

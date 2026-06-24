@@ -1,0 +1,131 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  // App
+  APP_PORT: z.string().default('3000').transform(Number),
+  APP_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  LOG_LEVEL: z.string().default('info'),
+
+  // Database
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  TEST_DATABASE_URL: z.string().optional(),
+
+  // Redis
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+
+  // JWT RS256
+  JWT_PRIVATE_KEY_BASE64: z.string().optional(),
+  JWT_PUBLIC_KEY_BASE64: z.string().optional(),
+  JWT_ACCESS_TOKEN_EXPIRY: z.string().default('15m'),
+  JWT_REFRESH_TOKEN_EXPIRY: z.string().default('7d'),
+
+  // Storage
+  STORAGE_PROVIDER: z.enum(['local', 's3', 'gcs']).default('local'),
+  UPLOAD_DIR: z.string().default('./uploads'),
+  MAX_FILE_SIZE_MB: z.string().default('10').transform(Number),
+  BASE_URL: z.string().default('http://localhost:3000'),
+  // S3 / MinIO
+  STORAGE_ENDPOINT: z.string().optional(),       // MinIO: 'http://localhost:9000'
+  STORAGE_BUCKET: z.string().default(''),        // bucket name
+  STORAGE_ACCESS_KEY: z.string().optional(),     // access key (MinIO or non-default AWS)
+  STORAGE_SECRET_KEY: z.string().optional(),     // secret key
+  // Folder hierarchy
+  FOLDER_MAX_DEPTH: z.string().default('10').transform(Number), // Maximum folder nesting depth
+
+  // CORS
+  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+
+  // Queue
+  QUEUE_DRIVER: z.enum(['bullmq', 'memory']).default('bullmq'),
+
+  // Rate limiting
+  RATE_LIMIT_AUTH_MAX: z.string().default('10').transform(Number),
+  RATE_LIMIT_PUBLIC_MAX: z.string().default('100').transform(Number),
+  RATE_LIMIT_AUTHENTICATED_MAX: z.string().default('500').transform(Number),
+
+  // OAuth
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  FACEBOOK_APP_ID: z.string().optional(),
+  FACEBOOK_APP_SECRET: z.string().optional(),
+  OAUTH_CALLBACK_BASE_URL: z.string().default('http://localhost:3000'),
+  FRONTEND_URL: z.string().default('http://localhost:5173'),
+  OAUTH_STATE_SECRET: z.string().default('changeme-random-secret'),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error('Invalid environment variables:');
+  console.error(parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+export const config = {
+  port: parsed.data.APP_PORT,
+  env: parsed.data.APP_ENV,
+  nodeEnv: parsed.data.NODE_ENV,
+  logLevel: parsed.data.LOG_LEVEL,
+  isDev: parsed.data.APP_ENV === 'development',
+  isTest: parsed.data.APP_ENV === 'test',
+  isProd: parsed.data.APP_ENV === 'production',
+
+  db: {
+    url: parsed.data.DATABASE_URL,
+    testUrl: parsed.data.TEST_DATABASE_URL,
+  },
+
+  redis: {
+    url: parsed.data.REDIS_URL,
+  },
+
+  jwt: {
+    privateKeyBase64: parsed.data.JWT_PRIVATE_KEY_BASE64 ?? '',
+    publicKeyBase64: parsed.data.JWT_PUBLIC_KEY_BASE64 ?? '',
+    accessTokenExpiry: parsed.data.JWT_ACCESS_TOKEN_EXPIRY,
+    refreshTokenExpiry: parsed.data.JWT_REFRESH_TOKEN_EXPIRY,
+  },
+
+  storage: {
+    provider: parsed.data.STORAGE_PROVIDER,
+    uploadDir: parsed.data.UPLOAD_DIR,
+    maxFileSizeMb: parsed.data.MAX_FILE_SIZE_MB,
+    baseUrl: parsed.data.BASE_URL,
+    endpoint: parsed.data.STORAGE_ENDPOINT,
+    bucket: parsed.data.STORAGE_BUCKET,
+    accessKey: parsed.data.STORAGE_ACCESS_KEY,
+    secretKey: parsed.data.STORAGE_SECRET_KEY,
+    folderMaxDepth: parsed.data.FOLDER_MAX_DEPTH,
+  },
+
+  cors: {
+    origins: parsed.data.CORS_ORIGINS.split(',').map((o) => o.trim()),
+  },
+
+  queue: {
+    driver: parsed.data.QUEUE_DRIVER,
+  },
+
+  rateLimit: {
+    auth: { max: parsed.data.RATE_LIMIT_AUTH_MAX, windowMs: 60_000 },
+    public: { max: parsed.data.RATE_LIMIT_PUBLIC_MAX, windowMs: 60_000 },
+    authenticated: { max: parsed.data.RATE_LIMIT_AUTHENTICATED_MAX, windowMs: 60_000 },
+  },
+
+  oauth: {
+    google: {
+      clientId: parsed.data.GOOGLE_CLIENT_ID ?? '',
+      clientSecret: parsed.data.GOOGLE_CLIENT_SECRET ?? '',
+    },
+    facebook: {
+      appId: parsed.data.FACEBOOK_APP_ID ?? '',
+      appSecret: parsed.data.FACEBOOK_APP_SECRET ?? '',
+    },
+    callbackBaseUrl: parsed.data.OAUTH_CALLBACK_BASE_URL,
+    frontendUrl: parsed.data.FRONTEND_URL,
+    stateSecret: parsed.data.OAUTH_STATE_SECRET,
+  },
+} as const;
+
+export type Config = typeof config;

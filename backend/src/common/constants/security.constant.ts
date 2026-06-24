@@ -1,0 +1,10 @@
+export const JWT_HEADER = 'authorization';
+export const BEARER_PREFIX = 'Bearer ';
+export const ACCESS_TOKEN_TTL = 900; // 15 minutes in seconds
+export const REFRESH_TOKEN_TTL = 604800; // 7 days in seconds
+export const BCRYPT_ROUNDS = 12;
+export const REDIS_BLACKLIST_KEY_PREFIX = 'blacklist:';
+export const REDIS_SETTING_KEY_PREFIX = 'setting:';
+export const SETTING_CACHE_TTL = 300; // 5 minutes
+export const PASSWORD_RESET_EXPIRY_MINUTES = 60;
+export const EMAIL_VERIFICATION_EXPIRY_HOURS = 24;
