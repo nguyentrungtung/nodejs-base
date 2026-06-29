@@ -1,0 +1,451 @@
+openapi: "3.1.0"
+info:
+  title: Event Calendar API Additions
+  version: "1.0.0"
+  description: New endpoints added for the 007-event-calendar feature
+
+tags:
+  - name: Events
+    description: Calendar event CRUD and reschedule
+  - name: Event Notifications
+    description: In-app notification state for calendar reminders
+  - name: Event Notification Settings
+    description: Per-user advance notification preferences
+
+paths:
+  /api/v1/events:
+    get:
+      tags: [Events]
+      summary: List user's events for a given month
+      description: Returns all non-deleted events for the authenticated user in the specified month.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+          example: "2026-06"
+          description: "Year-month in YYYY-MM format"
+      responses:
+        "200":
+          description: List of events for the month
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/EventSummary'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Events]
+      summary: Create a new calendar event
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventDto'
+      responses:
+        "201":
+          description: Event created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EventDetail'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/events/{id}:
+    get:
+      tags: [Events]
+      summary: Get a single event
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        "200":
+          description: Event detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EventDetail'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags: [Events]
+      summary: Update an event (including drag-and-drop date change)
+      description: Partial update. Pass only the fields to change. Use `eventDate` to reschedule via drag-and-drop.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEventDto'
+      responses:
+        "200":
+          description: Updated event
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EventDetail'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Events]
+      summary: Soft-delete an event
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        "204":
+          description: Event deleted (no body)
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/events/notifications:
+    get:
+      tags: [Event Notifications]
+      summary: List pending (undismissed) event notifications for the authenticated user
+      description: Called when user opens the app to surface any pending calendar reminders.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of pending notifications
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/EventNotificationSummary'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/events/notifications/{id}/dismiss:
+    patch:
+      tags: [Event Notifications]
+      summary: Dismiss a specific event notification
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Notification dismissed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/events/notification-settings:
+    get:
+      tags: [Event Notification Settings]
+      summary: Get the authenticated user's event notification settings
+      description: Returns the setting or a default if none has been configured yet.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Notification settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EventNotificationSettingDto'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+    put:
+      tags: [Event Notification Settings]
+      summary: Create or update event notification settings
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationSettingDto'
+      responses:
+        "200":
+          description: Settings saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EventNotificationSettingDto'
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    EventId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+
+    EventSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: "Team Meeting"
+        colorTag:
+          type: string
+          enum: [red, orange, yellow, green, blue, purple, pink, gray]
+          example: "blue"
+        eventDate:
+          type: string
+          format: date
+          example: "2026-07-15"
+        timeOfDay:
+          type: string
+          nullable: true
+          example: "09:30"
+        description:
+          type: string
+          nullable: true
+          example: "Q3 planning session"
+
+    EventDetail:
+      allOf:
+        - $ref: '#/components/schemas/EventSummary'
+        - type: object
+          properties:
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    CreateEventDto:
+      type: object
+      required: [title, colorTag, eventDate]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: "Doctor Appointment"
+        colorTag:
+          type: string
+          enum: [red, orange, yellow, green, blue, purple, pink, gray]
+          example: "red"
+        eventDate:
+          type: string
+          format: date
+          example: "2026-07-20"
+        timeOfDay:
+          type: string
+          nullable: true
+          pattern: '^\d{2}:\d{2}$'
+          example: "14:00"
+        description:
+          type: string
+          nullable: true
+          maxLength: 500
+          example: "Annual checkup"
+
+    UpdateEventDto:
+      type: object
+      description: All fields are optional; include only fields to change
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        colorTag:
+          type: string
+          enum: [red, orange, yellow, green, blue, purple, pink, gray]
+        eventDate:
+          type: string
+          format: date
+          description: "Change this field to reschedule (used by drag-and-drop)"
+        timeOfDay:
+          type: string
+          nullable: true
+          pattern: '^\d{2}:\d{2}$'
+        description:
+          type: string
+          nullable: true
+          maxLength: 500
+
+    EventNotificationSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        triggerType:
+          type: string
+          enum: [advance, day_of]
+        triggeredAt:
+          type: string
+          format: date-time
+        event:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            colorTag:
+              type: string
+            eventDate:
+              type: string
+              format: date
+            timeOfDay:
+              type: string
+              nullable: true
+
+    EventNotificationSettingDto:
+      type: object
+      properties:
+        advanceDays:
+          type: integer
+          enum: [3, 5, 10]
+          example: 3
+        isEnabled:
+          type: boolean
+          example: true
+
+    UpdateNotificationSettingDto:
+      type: object
+      required: [advanceDays, isEnabled]
+      properties:
+        advanceDays:
+          type: integer
+          enum: [3, 5, 10]
+          example: 5
+        isEnabled:
+          type: boolean
+          example: true
+
+  responses:
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: VALIDATION_ERROR
+                  message:
+                    type: string
+                  details:
+                    type: array
+    Unauthorized:
+      description: Missing or invalid JWT token
+    Forbidden:
+      description: Valid token but no permission for this resource (e.g., accessing another user's event)
+    NotFound:
+      description: Resource not found or soft-deleted
