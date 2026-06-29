@@ -3,4 +3,3 @@
 export { CalendarHeader } from './ui/CalendarHeader';
 export { CalendarGrid } from './ui/CalendarGrid';
 export { useCalendar } from './model/useCalendar';
-export * from './api/event.api';

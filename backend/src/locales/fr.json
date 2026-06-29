@@ -59,7 +59,8 @@
       "settings": "Paramètres",
       "users": "Utilisateurs",
       "roles": "Rôles",
-      "system": "Système"
+      "system": "Système",
+      "calendar": "Calendrier"
     },
     "auth": {
       "login": "Connexion",

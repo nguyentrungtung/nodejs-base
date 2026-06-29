@@ -59,7 +59,8 @@
       "settings": "Settings",
       "users": "Users",
       "roles": "Roles",
-      "system": "System"
+      "system": "System",
+      "calendar": "Calendar"
     },
     "auth": {
       "login": "Login",

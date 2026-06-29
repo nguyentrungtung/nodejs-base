@@ -24,9 +24,8 @@ export interface UseCalendarReturn {
  * Handles year wrap-around when navigating across year boundaries.
  */
 export function useCalendar(): UseCalendarReturn {
-  const today = new Date();
-  const [currentYear, setCurrentYear] = useState<number>(getYear(today));
-  const [currentMonth, setCurrentMonth] = useState<number>(getMonth(today));
+  const [currentYear, setCurrentYear] = useState<number>(() => getYear(new Date()));
+  const [currentMonth, setCurrentMonth] = useState<number>(() => getMonth(new Date()));
 
   function prevMonth() {
     if (currentMonth === 0) {

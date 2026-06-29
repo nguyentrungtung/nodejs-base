@@ -59,7 +59,8 @@
       "settings": "Cài đặt",
       "users": "Người dùng",
       "roles": "Vai trò",
-      "system": "Cài đặt chung"
+      "system": "Cài đặt chung",
+      "calendar": "Lịch sự kiện"
     },
     "auth": {
       "login": "Đăng nhập",

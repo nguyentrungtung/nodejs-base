@@ -2,8 +2,6 @@
 
 export type EventColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'gray';
 
-export type EventColorType = EventColor;
-
 export interface EventSummary {
   id: string;
   title: string;

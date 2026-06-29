@@ -16,9 +16,8 @@ interface CalendarGridProps {
 }
 
 export function CalendarGrid({ onSettings }: CalendarGridProps) {
-  const today = new Date();
-  const [currentYear, setCurrentYear] = useState<number>(getYear(today));
-  const [currentMonth, setCurrentMonth] = useState<number>(getMonth(today));
+  const [currentYear, setCurrentYear] = useState<number>(() => getYear(new Date()));
+  const [currentMonth, setCurrentMonth] = useState<number>(() => getMonth(new Date()));
 
   function handlePrev() {
     if (currentMonth === 0) {
@@ -60,7 +59,7 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
         </p>
       )}
 
-      {!isLoading && (
+      {!isLoading && !isError && (
         <div className="border border-border rounded-lg overflow-hidden">
           {/* Weekday header */}
           <div className="grid grid-cols-7 border-b border-border bg-muted/30">
