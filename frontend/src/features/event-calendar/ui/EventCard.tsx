@@ -1,7 +1,8 @@
-// T024 — Compact event chip rendered inside each calendar day cell
+// T024 / T028 — Compact event chip rendered inside each calendar day cell; draggable via dnd-kit
 
 import { clsx } from 'clsx';
 import { Trash2 } from 'lucide-react';
+import { useDraggable } from '@dnd-kit/core';
 import type { EventSummary, EventColor } from '@entities/event/types';
 
 /** Static Tailwind class lookup — never use dynamic class concatenation (Tailwind purges them). */
@@ -27,14 +28,27 @@ interface EventCardProps {
 export function EventCard({ event, onEdit, onDelete }: EventCardProps) {
   const dotClass = COLOR_DOT_CLASS[event.colorTag] ?? 'bg-gray-400';
 
+  // T028 — useDraggable: id is the event UUID so onDragEnd can identify the event
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: event.id,
+  });
+  const style = transform
+    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
+    : undefined;
+
   return (
     <div
-      role="button"
-      tabIndex={0}
-      className="group flex items-center gap-1 rounded px-1 py-0.5 text-[10px] leading-tight bg-accent/50 hover:bg-accent cursor-pointer"
+      ref={setNodeRef}
+      style={style}
+      className={clsx(
+        'group flex items-center gap-1 rounded px-1 py-0.5 text-[10px] leading-tight bg-accent/50 hover:bg-accent cursor-grab active:cursor-grabbing',
+        isDragging && 'opacity-50',
+      )}
       title={`${event.title}${event.timeOfDay ? ` · ${event.timeOfDay}` : ''}`}
       onClick={() => onEdit(event)}
       onKeyDown={(e) => e.key === 'Enter' && onEdit(event)}
+      {...listeners}
+      {...attributes}
     >
       {/* Color dot */}
       <span className={clsx('shrink-0 w-2 h-2 rounded-full', dotClass)} />

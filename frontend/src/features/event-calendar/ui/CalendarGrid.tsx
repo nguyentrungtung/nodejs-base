@@ -1,11 +1,13 @@
-// T021 / T026 — Full calendar grid: header + event CRUD (create, edit, delete)
+// T021 / T026 / T030 — Full calendar grid: header + event CRUD + drag-and-drop rescheduling
 
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
+import type { DragEndEvent } from '@dnd-kit/core';
 import { CalendarHeader } from './CalendarHeader';
 import { EventCard } from './EventCard';
 import { EventFormModal } from './EventFormModal';
+import { CalendarDndProvider } from './calendar-dnd-provider';
 import { CalendarCell } from '@entities/event/calendar-cell';
 import { useCalendar } from '../model/useCalendar';
 import { useEvents } from '@entities/event/use-events';
@@ -106,6 +108,25 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
   const isSubmitting =
     createMutation.isPending || updateMutation.isPending;
 
+  // ── Drag-and-drop handler (T030) ───────────────────────────────────────────
+
+  /**
+   * Called by DndContext when a drag operation ends.
+   * active.id = event UUID (set by EventCard's useDraggable)
+   * over.id   = YYYY-MM-DD date string (set by CalendarCell's useDroppable)
+   */
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const targetDate = over.id as string;
+    updateMutation.mutate(
+      { id: active.id as string, dto: { eventDate: targetDate } },
+      {
+        onSuccess: () => toast.success('Event moved'),
+        onError: () => toast.error('Failed to move event'),
+      },
+    );
+  }
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -126,44 +147,46 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
       )}
 
       {!isLoading && !isError && (
-        <div className="border border-border rounded-lg overflow-hidden">
-          {/* Weekday header */}
-          <div className="grid grid-cols-7 border-b border-border bg-muted/30">
-            {WEEK_DAYS.map((day) => (
-              <div
-                key={day}
-                className="text-center text-xs font-semibold py-2 text-muted-foreground uppercase tracking-wide"
-              >
-                {day}
-              </div>
-            ))}
-          </div>
-
-          {/* Day cells */}
-          <div className="grid grid-cols-7">
-            {grid.map((day) => {
-              const dateStr = format(day.date, 'yyyy-MM-dd');
-              const dayEvents = events.filter((e) => e.eventDate === dateStr);
-
-              return (
-                <CalendarCell
-                  key={dateStr}
-                  day={day}
-                  onDayClick={handleDayClick}
+        <CalendarDndProvider onDragEnd={handleDragEnd}>
+          <div className="border border-border rounded-lg overflow-hidden">
+            {/* Weekday header */}
+            <div className="grid grid-cols-7 border-b border-border bg-muted/30">
+              {WEEK_DAYS.map((day) => (
+                <div
+                  key={day}
+                  className="text-center text-xs font-semibold py-2 text-muted-foreground uppercase tracking-wide"
                 >
-                  {dayEvents.map((event) => (
-                    <EventCard
-                      key={event.id}
-                      event={event}
-                      onEdit={handleEventEdit}
-                      onDelete={handleDeleteRequest}
-                    />
-                  ))}
-                </CalendarCell>
-              );
-            })}
+                  {day}
+                </div>
+              ))}
+            </div>
+
+            {/* Day cells */}
+            <div className="grid grid-cols-7">
+              {grid.map((day) => {
+                const dateStr = format(day.date, 'yyyy-MM-dd');
+                const dayEvents = events.filter((e) => e.eventDate === dateStr);
+
+                return (
+                  <CalendarCell
+                    key={dateStr}
+                    day={day}
+                    onDayClick={handleDayClick}
+                  >
+                    {dayEvents.map((event) => (
+                      <EventCard
+                        key={event.id}
+                        event={event}
+                        onEdit={handleEventEdit}
+                        onDelete={handleDeleteRequest}
+                      />
+                    ))}
+                  </CalendarCell>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </CalendarDndProvider>
       )}
 
       {/* Create / Edit modal */}

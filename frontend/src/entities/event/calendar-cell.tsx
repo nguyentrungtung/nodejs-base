@@ -1,8 +1,9 @@
-// T020 / T026 — Single calendar day cell component
+// T020 / T026 / T029 — Single calendar day cell component; droppable drop target via dnd-kit
 
 import { ReactNode } from 'react';
 import { format } from 'date-fns';
 import { clsx } from 'clsx';
+import { useDroppable } from '@dnd-kit/core';
 import type { CalendarDay } from './calendar-grid';
 
 interface CalendarCellProps {
@@ -24,13 +25,18 @@ export function CalendarCell({ day, children, onDayClick }: CalendarCellProps) {
   const dayNumber = format(day.date, 'd');
   const dateStr = format(day.date, 'yyyy-MM-dd');
 
+  // T029 — useDroppable: id is the YYYY-MM-DD date string so onDragEnd extracts the target date
+  const { isOver, setNodeRef } = useDroppable({ id: dateStr });
+
   return (
     <div
+      ref={setNodeRef}
       className={clsx(
-        'min-h-[80px] border-r border-b border-border p-1 flex flex-col',
+        'min-h-[80px] border-r border-b border-border p-1 flex flex-col transition-colors',
         !day.isCurrentMonth && 'bg-muted/20',
         day.isToday && 'bg-primary/8 ring-1 ring-inset ring-primary',
         onDayClick && 'cursor-pointer',
+        isOver && 'bg-primary/15 ring-2 ring-inset ring-primary',
       )}
       onClick={() => onDayClick?.(dateStr)}
       role={onDayClick ? 'button' : undefined}
