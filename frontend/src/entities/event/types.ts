@@ -35,3 +35,28 @@ export interface UpdateEventDto {
   timeOfDay?: string | null;
   description?: string | null;
 }
+
+// ── Notification types (US5 / US6) ────────────────────────────────────────────
+
+export interface EventNotificationSummary {
+  id: string;
+  triggerType: 'advance' | 'day_of';
+  triggeredAt: string;
+  event: {
+    id: string;
+    title: string;
+    colorTag: string;
+    eventDate: string; // YYYY-MM-DD
+    timeOfDay: string | null;
+  };
+}
+
+export interface EventNotificationSettingDto {
+  advanceDays: 3 | 5 | 10;
+  isEnabled: boolean;
+}
+
+export interface UpdateNotificationSettingDto {
+  advanceDays: 3 | 5 | 10;
+  isEnabled: boolean;
+}

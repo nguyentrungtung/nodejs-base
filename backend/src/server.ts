@@ -48,6 +48,13 @@ async function bootstrap(): Promise<void> {
     } catch (err) {
       logger.warn({ err }, 'Could not register user export worker');
     }
+
+    try {
+      const { registerEventCalendarScheduler } = await import('./jobs/scheduler');
+      await registerEventCalendarScheduler();
+    } catch (err) {
+      logger.warn({ err }, 'Could not register event calendar scheduler');
+    }
   }
 
   // Hourly cleanup of expired temp export files

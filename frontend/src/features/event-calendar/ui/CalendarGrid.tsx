@@ -1,4 +1,4 @@
-// T021 / T026 / T030 — Full calendar grid: header + event CRUD + drag-and-drop rescheduling
+// T021 / T026 / T030 / T039 — Full calendar grid: header + event CRUD + drag-and-drop + settings modal
 
 import { useState } from 'react';
 import { format } from 'date-fns';
@@ -7,6 +7,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import { CalendarHeader } from './CalendarHeader';
 import { EventCard } from './EventCard';
 import { EventFormModal } from './EventFormModal';
+import { NotificationSettingsModal } from './notification-settings-modal';
 import { CalendarDndProvider } from './calendar-dnd-provider';
 import { CalendarCell } from '@entities/event/calendar-cell';
 import { useCalendar } from '../model/useCalendar';
@@ -19,11 +20,13 @@ import type { EventSummary, CreateEventDto } from '@entities/event/types';
 const WEEK_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 interface CalendarGridProps {
-  /** Optional callback wired from the page to open notification settings */
+  /** Optional external callback to open notification settings (kept for API compatibility) */
   onSettings?: () => void;
 }
 
 export function CalendarGrid({ onSettings }: CalendarGridProps) {
+  // ── Notification settings modal state (T039) ───────────────────────────────
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { monthStr, monthLabel, grid, prevMonth, nextMonth } = useCalendar();
   const { data: events = [], isLoading, isError } = useEvents(monthStr);
   const { createMutation, updateMutation, deleteMutation } = useEventMutations(monthStr);
@@ -137,7 +140,7 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
         label={monthLabel}
         onPrev={prevMonth}
         onNext={nextMonth}
-        onSettings={onSettings}
+        onSettings={() => { setSettingsOpen(true); onSettings?.(); }}
       />
 
       {isLoading && <LoadingSpinner className="h-40" />}
@@ -218,6 +221,12 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
           setDeleteConfirmOpen(false);
           setEventToDeleteId(null);
         }}
+      />
+
+      {/* Notification settings modal (T039) */}
+      <NotificationSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   );
