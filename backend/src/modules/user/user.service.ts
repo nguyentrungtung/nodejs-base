@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import * as userRepo from './user.repository';
 import { hashPassword, verifyPassword } from '@common/utils/hash.util';
 import {
@@ -114,11 +115,11 @@ export async function adminCreateUser(
 ) {
   const password = dto.password ?? dto.temporaryPassword;
   if (!password) throw new UnprocessableException('password', 'Password is required');
-  const existing = await userRepo.findByEmail(dto.email);
-  if (existing) throw new ConflictException('Email already in use');
   const passwordHash = await hashPassword(password);
   const roleIds = dto.roleIds ?? (dto.roleId ? [dto.roleId] : []);
-  const user = await userRepo.createUser({
+  let user: Awaited<ReturnType<typeof userRepo.createUser>>;
+  try {
+    user = await userRepo.createUser({
     email: dto.email,
     passwordHash,
     firstName: dto.firstName,
@@ -134,6 +135,12 @@ export async function adminCreateUser(
     emailVerified: true,
     createdBy: actorId,
   });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new ConflictException('EMAIL_ALREADY_EXISTS', 'Email already in use');
+    }
+    throw err;
+  }
   if (roleIds.length > 0) {
     await prisma.userRole.createMany({
       data: roleIds.map((roleId) => ({ userId: user.id, roleId, assignedBy: actorId })),

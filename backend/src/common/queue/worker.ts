@@ -1,5 +1,5 @@
 import { Worker, Job } from 'bullmq';
-import { redis } from '../cache/redis';
+import { createBullMQConnection } from '../cache/redis';
 import { logger } from '../logger/logger';
 
 type JobProcessor = (job: Job) => Promise<void>;
@@ -8,7 +8,7 @@ const workers: Worker[] = [];
 
 export function createWorker(queueName: string, processor: JobProcessor): Worker {
   const worker = new Worker(queueName, processor, {
-    connection: redis,
+    connection: createBullMQConnection(),
     concurrency: 5,
   });
 

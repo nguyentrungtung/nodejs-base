@@ -5,11 +5,47 @@ import {
   buildPaginatedResult,
   getSkip,
 } from '@common/utils/pagination.util';
+import type { ExportFilters } from '@common/export';
 import { UserProfile, UserSummary } from './user.types';
+
+export const EXPORT_MAX_ROWS = 50_000;
+export const EXPORT_SYNC_THRESHOLD = 1_000;
+
+function buildExportWhere(filters?: ExportFilters) {
+  const where: Record<string, unknown> = { deletedAt: null };
+  if (filters?.search) {
+    where['OR'] = [
+      { email: { contains: filters.search, mode: 'insensitive' } },
+      { firstName: { contains: filters.search, mode: 'insensitive' } },
+      { lastName: { contains: filters.search, mode: 'insensitive' } },
+    ];
+  }
+  if (filters?.status) {
+    where['status'] = filters.status;
+  }
+  return where;
+}
+
+export async function countUsersForExport(filters?: ExportFilters): Promise<number> {
+  return prisma.user.count({ where: buildExportWhere(filters) });
+}
+
+export async function listAllUsersForExport(filters?: ExportFilters): Promise<UserSummary[]> {
+  const users = await prisma.user.findMany({
+    where: buildExportWhere(filters),
+    orderBy: { createdAt: 'desc' },
+    take: EXPORT_MAX_ROWS,
+    include: {
+      userRoles: { include: { role: { select: { id: true, name: true } } } },
+    },
+  });
+  return users.map(toSummary);
+}
 
 function toProfile(user: {
   id: string;
   email: string;
+  passwordHash?: string | null;
   firstName: string;
   lastName: string;
   username: string | null;
@@ -19,6 +55,7 @@ function toProfile(user: {
   locale: string;
   timezone: string;
   avatarFileId: string | null;
+  avatarUrl?: string | null;
   phoneNumber: string | null;
   address: string | null;
   city: string | null;
@@ -28,6 +65,7 @@ function toProfile(user: {
   lastLoginAt: Date | null;
   createdAt: Date;
   userRoles?: Array<{ role: { id: string; name: string } }>;
+  oauthProviders?: Array<{ provider: string }>;
 }): UserProfile {
   return {
     id: user.id,
@@ -41,6 +79,9 @@ function toProfile(user: {
     locale: user.locale,
     timezone: user.timezone,
     avatarFileId: user.avatarFileId,
+    avatarUrl: user.avatarUrl ?? null,
+    hasPassword: user.passwordHash !== undefined ? user.passwordHash !== null : true,
+    linkedProviders: (user.oauthProviders ?? []).map((p) => p.provider),
     phoneNumber: user.phoneNumber,
     address: user.address,
     city: user.city,
@@ -90,6 +131,7 @@ export async function createUser(data: {
   passwordHash: string | null;
   firstName: string;
   lastName: string;
+  avatarUrl?: string | null;
   username?: string | null;
   phoneNumber?: string | null;
   address?: string | null;
@@ -110,6 +152,7 @@ export async function createUser(data: {
       passwordHash: data.passwordHash,
       firstName: data.firstName,
       lastName: data.lastName,
+      ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl }),
       ...(data.username !== undefined && { username: data.username }),
       ...(data.phoneNumber !== undefined && { phoneNumber: data.phoneNumber }),
       ...(data.address !== undefined && { address: data.address }),
@@ -126,7 +169,7 @@ export async function createUser(data: {
     },
   });
 
-  return toProfile(user);
+  return toProfile({ ...user, passwordHash: data.passwordHash });
 }
 
 export async function findById(id: string): Promise<UserProfile | null> {
@@ -134,6 +177,7 @@ export async function findById(id: string): Promise<UserProfile | null> {
     where: { id, deletedAt: null },
     include: {
       userRoles: { include: { role: { select: { id: true, name: true } } } },
+      oauthProviders: { select: { provider: true } },
     },
   });
 

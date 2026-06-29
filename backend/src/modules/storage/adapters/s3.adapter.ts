@@ -12,6 +12,7 @@ export interface S3AdapterConfig {
 export class S3FileStorageAdapter implements FileStorage {
   private client: S3Client;
   private bucket: string;
+  private endpoint: string | undefined;
 
   constructor(config: S3AdapterConfig) {
     if (!config.bucket) {
@@ -23,6 +24,7 @@ export class S3FileStorageAdapter implements FileStorage {
     if (endpoint) {
       clientConfig.endpoint = endpoint;
       clientConfig.forcePathStyle = true;
+      this.endpoint = endpoint.replace(/\/$/, ''); // strip trailing slash
     }
 
     const accessKey = config.accessKey ?? process.env['STORAGE_ACCESS_KEY'];
@@ -47,7 +49,9 @@ export class S3FileStorageAdapter implements FileStorage {
     );
     return {
       storagePath: key,
-      publicUrl: null, // pre-signed URL generated on-demand via getUrl
+      // For minio (has custom endpoint): return direct public URL
+      // For AWS S3: leave null — signed URLs generated on demand via getUrl
+      publicUrl: this.endpoint ? `${this.endpoint}/${this.bucket}/${key}` : null,
       provider: 's3',
     };
   }
@@ -59,6 +63,11 @@ export class S3FileStorageAdapter implements FileStorage {
   }
 
   getUrl(storagePath: string): string {
+    if (this.endpoint) {
+      // MinIO path-style: http://localhost:9000/bucket/key
+      return `${this.endpoint}/${this.bucket}/${storagePath}`;
+    }
+    // AWS S3 virtual-hosted style
     return `https://${this.bucket}.s3.amazonaws.com/${storagePath}`;
   }
 }

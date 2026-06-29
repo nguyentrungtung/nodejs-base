@@ -20,7 +20,11 @@
     "paths": {
       "@common/*": ["src/common/*"],
       "@modules/*": ["src/modules/*"],
-      "@config/*": ["src/config/*"]
+      "@config/*": ["src/config/*"],
+      "@common/export": ["src/common/export/index.ts"],
+      "@common/export/*": ["src/common/export/*"],
+      "@common/storage": ["src/common/storage/temp-file.ts"],
+      "@common/storage/*": ["src/common/storage/*"]
     }
   },
   "include": ["src/**/*"],

@@ -7,6 +7,7 @@ const tabs = [
   { path: '/settings/email', i18nKey: 'ui.settings.tabEmail' },
   { path: '/settings/notifications', i18nKey: 'ui.settings.tabNotifications' },
   { path: '/settings/storage', i18nKey: 'ui.settings.tabStorage' },
+  { path: '/settings/social-auth', i18nKey: 'ui.settings.tabSocialAuth' },
 ];
 
 export function SettingsSubNav() {

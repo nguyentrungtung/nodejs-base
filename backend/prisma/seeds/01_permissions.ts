@@ -20,9 +20,11 @@ const permissions = [
   { code: 'storage.view', module: 'storage', description: 'View files' },
   { code: 'storage.list', module: 'storage', description: 'List files and folders' },
   { code: 'storage.manage', module: 'storage', description: 'Manage files and folders (rename, delete, move)' },
+  { code: 'user.export', module: 'user', description: 'Export user list to Excel' },
   { code: 'audit.view', module: 'audit', description: 'View audit logs' },
   { code: 'notification.view', module: 'notification', description: 'View notifications' },
   { code: 'notification.manage', module: 'notification', description: 'Manage notifications' },
+  { code: 'maintenance.bypass', module: 'system', description: 'Bypass maintenance mode' },
 ];
 
 export async function seed01Permissions() {

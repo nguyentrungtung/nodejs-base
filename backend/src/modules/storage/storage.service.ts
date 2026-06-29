@@ -1,5 +1,5 @@
 import * as storageRepo from './storage.repository';
-import { getStorageAdapter } from './storage.factory';
+import { getStorageAdapter, getStorageAdapterForProvider } from './storage.factory';
 import { UploadMeta } from './storage.types';
 import { NotFoundException } from '@common/exception';
 import { UnprocessableException } from '@common/exception';
@@ -108,7 +108,9 @@ export async function updateFileMeta(
 export async function deleteFile(id: string) {
   const file = await storageRepo.findFileById(id);
   if (!file) throw new NotFoundException('File not found');
-  const adapter = await getStorageAdapter();
+  // Use the file's own provider so deletion targets the correct backend
+  // (avoids cross-provider mismatch when switching between local and minio)
+  const adapter = await getStorageAdapterForProvider(file.provider);
   await adapter.delete(file.storagePath);
   await storageRepo.softDeleteFile(id);
 }

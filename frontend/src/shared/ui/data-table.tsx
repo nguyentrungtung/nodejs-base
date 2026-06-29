@@ -74,8 +74,8 @@ export function DataTable<T extends Record<string, any>>({
         </div>
       )}
 
-      <div className="rounded-md border">
-        <table className="w-full text-sm">
+      <div className="rounded-md border overflow-x-auto">
+        <table className="w-full text-sm whitespace-nowrap md:whitespace-normal">
           <thead>
             <tr className="border-b bg-muted/50">
               {columns.map((col) => (

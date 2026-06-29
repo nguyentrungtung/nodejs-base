@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import * as rbacService from './rbac.service';
 import { success } from '@common/utils/response.util';
 import { parsePaginationQuery } from '@common/utils/pagination.util';
+import { requireUser } from '@common/utils/request.util';
 
 export async function listRoles(req: Request, res: Response, next: NextFunction) {
   try {
@@ -36,7 +37,7 @@ export async function getRoleById(req: Request, res: Response, next: NextFunctio
 
 export async function createRole(req: Request, res: Response, next: NextFunction) {
   try {
-    const role = await rbacService.createRole(req.body, req.user!.sub);
+    const role = await rbacService.createRole(req.body, requireUser(req).sub);
     res.status(201).json(success(role));
   } catch (e) {
     next(e);
@@ -45,7 +46,7 @@ export async function createRole(req: Request, res: Response, next: NextFunction
 
 export async function updateRole(req: Request, res: Response, next: NextFunction) {
   try {
-    const role = await rbacService.updateRole(req.params['id']!, req.body, req.user!.sub);
+    const role = await rbacService.updateRole(req.params['id']!, req.body, requireUser(req).sub);
     res.json(success(role));
   } catch (e) {
     next(e);
@@ -90,7 +91,7 @@ export async function revokePermissionFromRole(req: Request, res: Response, next
 
 export async function assignRolesToUser(req: Request, res: Response, next: NextFunction) {
   try {
-    await rbacService.assignRolesToUser(req.params['userId']!, req.body, req.user!.sub);
+    await rbacService.assignRolesToUser(req.params['userId']!, req.body, requireUser(req).sub);
     res.json(success({ message: 'Roles assigned' }));
   } catch (e) {
     next(e);

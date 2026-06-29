@@ -46,3 +46,6 @@ npm-debug.log*
 
 # TypeScript
 *.tsbuildinfo
+
+# Temp export files
+/tmp/exports/

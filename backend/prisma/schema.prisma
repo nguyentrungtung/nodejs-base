@@ -35,6 +35,7 @@ model User {
   ranking       String?   @map("ranking")
   points        Int       @default(0) @map("points")
   avatarFileId  String?   @map("avatar_file_id")
+  avatarUrl     String?   @map("avatar_url")
   locale        String    @default("en") @map("locale")
   timezone      String    @default("UTC") @map("timezone")
   status        String    @default("active") @map("status")

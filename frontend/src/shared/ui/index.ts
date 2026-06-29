@@ -8,3 +8,4 @@ export { StatusBadge } from './StatusBadge';
 export { BreadcrumbNav } from './BreadcrumbNav';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ThemeToggle } from './ThemeToggle';
+export { ExportButton } from './ExportButton';

@@ -12,3 +12,4 @@ export * from './timezone.util';
 export * from './current-user.util';
 export * from './sanitizer.util';
 export * from './money.util';
+export * from './request.util';

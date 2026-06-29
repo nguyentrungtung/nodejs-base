@@ -56,22 +56,18 @@ export function createApp(): Express {
   // Cookie parser (required for signed oauth_state cookie)
   app.use(cookieParser(config.oauth.stateSecret));
 
-  // Passport (OAuth strategies — stateless, no sessions)
-  try {
-    const { googleStrategy } = require('./modules/auth/oauth/google.strategy');
-    const { facebookStrategy } = require('./modules/auth/oauth/facebook.strategy');
-    passport.use('google', googleStrategy);
-    passport.use('facebook', facebookStrategy);
-    app.use(passport.initialize());
-  } catch {
-    // OAuth strategies not yet configured — skip registration
-  }
+  // Passport (OAuth strategies registered async in server.ts after app creation)
+  app.use(passport.initialize());
 
   // i18n (must be before route handlers)
   app.use(i18nMiddleware);
 
   // Correlation ID (must be before request logging)
   app.use(correlationIdMiddleware);
+
+  // Maintenance mode (must be before request logging or domain routes, but after basic parsers)
+  const { maintenanceMiddleware } = require('./common/middleware/maintenance.middleware');
+  app.use(maintenanceMiddleware);
 
   // Request logging
   if (!config.isTest) {
@@ -149,6 +145,14 @@ export function createApp(): Express {
     registerNotificationListeners();
   } catch {
     // notification listeners not yet implemented — skip
+  }
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { registerAuthListeners } = require('./modules/auth/auth.listeners');
+    registerAuthListeners();
+  } catch {
+    // auth listeners not yet implemented — skip
   }
 
   // Dev-only utilities (never exposed in production)

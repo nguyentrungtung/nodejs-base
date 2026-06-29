@@ -15,4 +15,5 @@ export interface DomainEvents {
   'notification.created': { notificationId: string; userId: string; type: string };
   'password.reset': { userId: string; email: string };
   'email.verified': { userId: string; email: string };
+  'user.oauth_registered': { userId: string; email: string; firstName: string; provider: 'google' | 'facebook' };
 }

@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { hashPassword, verifyPassword, sha256 } from '../../common/utils/hash.util';
 import { signAccessToken, signRefreshToken, getTokenRemainingSeconds } from '../../common/utils/jwt.util';
 import { redis } from '../../common/cache/redis';
@@ -24,7 +25,7 @@ function getUserModule() {
     checkEmailExists: (email: string) => Promise<boolean>;
     getUserById: (id: string) => Promise<{ id: string; email: string; firstName: string; lastName: string; displayName: string | null; status: string; emailVerified: boolean; locale: string; timezone: string; avatarFileId: string | null; createdAt: Date } | null>;
     findUserByEmail: (email: string) => Promise<{ id: string; email: string; passwordHash: string | null; firstName: string; lastName: string; displayName: string | null; status: string; emailVerified: boolean; locale: string; timezone: string; avatarFileId: string | null; createdAt: Date; deletedAt: Date | null } | null>;
-    createUser: (data: { email: string; passwordHash: string | null; firstName: string; lastName: string; status?: string; emailVerified?: boolean; locale?: string; timezone?: string; avatarFileId?: string | null; createdBy?: string }) => Promise<{ id: string; email: string; firstName: string; lastName: string }>;
+    createUser: (data: { email: string; passwordHash: string | null; firstName: string; lastName: string; avatarUrl?: string | null; status?: string; emailVerified?: boolean; locale?: string; timezone?: string; avatarFileId?: string | null; createdBy?: string }) => Promise<{ id: string; email: string; firstName: string; lastName: string }>;
     updateUser: (id: string, data: Partial<{ passwordHash: string; emailVerified: boolean; lastLoginAt: Date; updatedBy: string }>) => Promise<unknown>;
   };
 }
@@ -37,26 +38,30 @@ function getRbacModule() {
 
 export const authService = {
   async register(dto: RegisterDto, options?: { baseUrl?: string }): Promise<RegisterResult> {
-    const { checkEmailExists, createUser } = getUserModule();
-
-    if (await checkEmailExists(dto.email)) {
-      throw new ConflictException('Email address is already registered', {
-        code: ErrorCode.EMAIL_ALREADY_EXISTS,
-      });
-    }
+    const { createUser } = getUserModule();
 
     const passwordHash = await hashPassword(dto.password);
 
-    const user = await createUser({
-      email: dto.email,
-      passwordHash,
-      firstName: dto.firstName,
-      lastName: dto.lastName,
-      status: UserStatus.ACTIVE,
-      emailVerified: false,
-      locale: 'en',
-      timezone: 'UTC',
-    });
+    let user: Awaited<ReturnType<typeof createUser>>;
+    try {
+      user = await createUser({
+        email: dto.email,
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        status: UserStatus.ACTIVE,
+        emailVerified: false,
+        locale: 'en',
+        timezone: 'UTC',
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('Email address is already registered', {
+          code: ErrorCode.EMAIL_ALREADY_EXISTS,
+        });
+      }
+      throw err;
+    }
 
     // Create email verification token
     const token = generateToken(32);
@@ -352,6 +357,7 @@ export const authService = {
         passwordHash: null,
         firstName: profile.firstName,
         lastName: profile.lastName,
+        avatarUrl: profile.avatarUrl ?? null,
         status: UserStatus.ACTIVE,
         emailVerified: true,
         locale: 'en',
@@ -363,10 +369,11 @@ export const authService = {
       userFirstName = created.firstName;
       userStatus = UserStatus.ACTIVE;
 
-      eventBus.emit('user.registered', {
+      eventBus.emit('user.oauth_registered', {
         userId: created.id,
         email: created.email,
         firstName: created.firstName,
+        provider,
       });
     }
 

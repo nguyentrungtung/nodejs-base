@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '@shared/hooks/useAuth';
 import { LoadingSpinner } from '@shared/ui/loading-spinner';
 import { AppShell } from '@widgets/AppShell';
+import { usePublicSettings } from '@entities/settings/settings.api';
 
 import { lazy, Suspense } from 'react';
 
@@ -19,11 +20,14 @@ const SettingsSystemPage = lazy(() => import('@pages/SettingsSystemPage').then(m
 const SettingsEmailPage = lazy(() => import('@pages/SettingsEmailPage').then(m => ({ default: m.SettingsEmailPage })));
 const SettingsNotificationsPage = lazy(() => import('@pages/SettingsNotificationsPage').then(m => ({ default: m.SettingsNotificationsPage })));
 const SettingsStoragePage = lazy(() => import('@pages/SettingsStoragePage').then(m => ({ default: m.SettingsStoragePage })));
+const SettingsSocialAuthPage = lazy(() => import('@pages/SettingsSocialAuthPage').then(m => ({ default: m.SettingsSocialAuthPage })));
 const SettingsPage = lazy(() => import('@pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const AuditLogPage = lazy(() => import('@pages/AuditLogPage').then(m => ({ default: m.AuditLogPage })));
 const MediaLibraryPage = lazy(() => import('@pages/MediaLibraryPage').then(m => ({ default: m.MediaLibraryPage })));
 const NotFoundPage = lazy(() => import('@pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 const OAuthCallbackPage = lazy(() => import('@pages/OAuthCallbackPage').then(m => ({ default: m.OAuthCallbackPage })));
+
+const MaintenancePage = lazy(() => import('@pages/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
 
 function ProtectedRoute() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -39,11 +43,28 @@ function PublicRoute() {
   return <Outlet />;
 }
 
+function MaintenanceGuard({ children }: { children: React.ReactNode }) {
+  const { permissions } = useAuth();
+  const { data: publicSettings, isLoading } = usePublicSettings();
+  
+  if (isLoading) return <LoadingSpinner className="min-h-screen" />;
+  
+  const isMaintenanceMode = publicSettings?.['system.maintenance_mode'] === true;
+  const hasBypass = permissions?.includes('maintenance.bypass');
+
+  if (isMaintenanceMode && !hasBypass) {
+    return <Navigate to="/maintenance" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 function PageWrapper({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<LoadingSpinner className="min-h-screen" />}>{children}</Suspense>;
 }
 
 export const router = createBrowserRouter([
+  { path: '/maintenance', element: <PageWrapper><MaintenancePage /></PageWrapper> },
   {
     element: <PublicRoute />,
     children: [
@@ -56,7 +77,11 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [
       {
-        element: <AppShell />,
+        element: (
+          <MaintenanceGuard>
+            <AppShell />
+          </MaintenanceGuard>
+        ),
         children: [
           { path: '/', element: <PageWrapper><DashboardPage /></PageWrapper> },
           { path: '/profile', element: <PageWrapper><ProfilePage /></PageWrapper> },
@@ -71,6 +96,7 @@ export const router = createBrowserRouter([
           { path: '/settings/email', element: <PageWrapper><SettingsEmailPage /></PageWrapper> },
           { path: '/settings/notifications', element: <PageWrapper><SettingsNotificationsPage /></PageWrapper> },
           { path: '/settings/storage', element: <PageWrapper><SettingsStoragePage /></PageWrapper> },
+          { path: '/settings/social-auth', element: <PageWrapper><SettingsSocialAuthPage /></PageWrapper> },
           { path: '/audit', element: <PageWrapper><AuditLogPage /></PageWrapper> },
           { path: '/media', element: <PageWrapper><MediaLibraryPage /></PageWrapper> },
         ],

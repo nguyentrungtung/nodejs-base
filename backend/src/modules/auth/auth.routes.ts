@@ -2,6 +2,7 @@ import { Router } from 'express';
 import passport from 'passport';
 import { authController } from './auth.controller';
 import { oauthController } from './auth-oauth.controller';
+import { requireOAuthEnabled } from './oauth/oauth-guard.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { authMiddleware } from '../../common/middleware/auth.middleware';
 import { authRateLimit, publicRateLimit } from '../../common/middleware/rate-limit.middleware';
@@ -151,6 +152,7 @@ authRouter.post('/verify-email', validate(verifyEmailSchema), authController.ver
 authRouter.get(
   '/google',
   publicRateLimit,
+  requireOAuthEnabled('google'),
   oauthController.initiateGoogle
 );
 
@@ -202,6 +204,7 @@ authRouter.get(
 authRouter.get(
   '/facebook',
   publicRateLimit,
+  requireOAuthEnabled('facebook'),
   oauthController.initiateFacebook
 );
 

@@ -3,7 +3,7 @@ import * as userController from './user.controller';
 import { authMiddleware } from '@common/middleware/auth.middleware';
 import { requirePermission } from '@common/middleware/require-permission.middleware';
 import { validate } from '@common/middleware/validate.middleware';
-import { updateProfileSchema, changePasswordSchema, updateStatusSchema } from './user.schema';
+import { updateProfileSchema, changePasswordSchema, updateStatusSchema, ExportQuerySchema, adminCreateUserSchema, adminUpdateUserSchema } from './user.schema';
 
 export const userRouter = Router();
 
@@ -183,6 +183,92 @@ userRouter.get('/users', authMiddleware, requirePermission('user.view.all'), use
 
 /**
  * @swagger
+ * /api/v1/users/export:
+ *   get:
+ *     summary: Export user list to Excel (sync ≤1000 rows, async >1000 rows)
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: search
+ *         schema: { type: string }
+ *       - in: query
+ *         name: status
+ *         schema: { type: string, enum: [active, suspended, banned] }
+ *     responses:
+ *       200:
+ *         description: XLSX binary (sync mode)
+ *         content:
+ *           application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+ *             schema: { type: string, format: binary }
+ *       202:
+ *         description: Job queued (async mode) — poll statusUrl
+ *       422:
+ *         description: Too many rows (>50000)
+ */
+userRouter.get(
+  '/users/export',
+  authMiddleware,
+  requirePermission('user.export'),
+  validate(ExportQuerySchema, 'query'),
+  userController.exportUsers,
+);
+
+/**
+ * @swagger
+ * /api/v1/users/export/{jobId}/status:
+ *   get:
+ *     summary: Poll async export job status
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: jobId
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Job status (pending | completed | failed)
+ *       404:
+ *         description: Job not found
+ */
+userRouter.get(
+  '/users/export/:jobId/status',
+  authMiddleware,
+  requirePermission('user.export'),
+  userController.getExportStatus,
+);
+
+/**
+ * @swagger
+ * /api/v1/users/export/{jobId}/download:
+ *   get:
+ *     summary: Download completed async export
+ *     tags: [User]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: jobId
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: XLSX binary download
+ *       404:
+ *         description: Export not ready or not found
+ */
+userRouter.get(
+  '/users/export/:jobId/download',
+  authMiddleware,
+  requirePermission('user.export'),
+  userController.downloadExport,
+);
+
+/**
+ * @swagger
  * /api/v1/users/{id}:
  *   get:
  *     summary: Get user by ID (admin)
@@ -279,7 +365,7 @@ userRouter.patch('/users/:id/status', authMiddleware, requirePermission('user.up
  *       201: { description: User created }
  *       409: { description: Email already in use }
  */
-userRouter.post('/users', authMiddleware, requirePermission('user.create'), userController.adminCreateUser);
+userRouter.post('/users', authMiddleware, requirePermission('user.create'), validate(adminCreateUserSchema), userController.adminCreateUser);
 
 /**
  * @swagger
@@ -310,7 +396,7 @@ userRouter.post('/users', authMiddleware, requirePermission('user.create'), user
  *       200: { description: User updated }
  *       404: { description: User not found }
  */
-userRouter.patch('/users/:id', authMiddleware, requirePermission('user.update.all'), userController.adminUpdateUser);
+userRouter.patch('/users/:id', authMiddleware, requirePermission('user.update.all'), validate(adminUpdateUserSchema), userController.adminUpdateUser);
 
 /**
  * @swagger

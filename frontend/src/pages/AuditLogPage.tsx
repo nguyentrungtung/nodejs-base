@@ -4,7 +4,8 @@ import { PageHeader } from '@shared/ui/page-header';
 import { DataTable } from '@shared/ui/data-table';
 import { Input } from '@shared/ui/input';
 import { Button } from '@shared/ui/button';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Search } from 'lucide-react';
 import { UAParser } from 'ua-parser-js';
 
 type AuditEntry = {
@@ -31,8 +32,27 @@ function formatDate(iso: string) {
 export function AuditLogPage() {
   const [action, setAction] = useState('');
   const [entityType, setEntityType] = useState('');
+  const [localAction, setLocalAction] = useState('');
+  const [localEntityType, setLocalEntityType] = useState('');
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  // Debounce effect
+  useEffect(() => {
+    const t1 = setTimeout(() => {
+      setAction(localAction);
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(t1);
+  }, [localAction]);
+
+  useEffect(() => {
+    const t2 = setTimeout(() => {
+      setEntityType(localEntityType);
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(t2);
+  }, [localEntityType]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['audit-logs', action, entityType, page],
@@ -47,6 +67,8 @@ export function AuditLogPage() {
   const entries: AuditEntry[] = data?.data?.items ?? data?.data ?? [];
 
   const handleClear = () => {
+    setLocalAction('');
+    setLocalEntityType('');
     setAction('');
     setEntityType('');
     setPage(1);
@@ -58,18 +80,24 @@ export function AuditLogPage() {
 
       {/* Filter bar */}
       <div className="flex gap-3 flex-wrap">
-        <Input
-          placeholder="Filter by action (e.g. auth.login_success)"
-          className="max-w-xs"
-          value={action}
-          onChange={e => { setAction(e.target.value); setPage(1); }}
-        />
-        <Input
-          placeholder="Filter by entity type (e.g. User)"
-          className="max-w-xs"
-          value={entityType}
-          onChange={e => { setEntityType(e.target.value); setPage(1); }}
-        />
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Filter by action"
+            className="max-w-xs pl-9"
+            value={localAction}
+            onChange={e => setLocalAction(e.target.value)}
+          />
+        </div>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Filter by entity type"
+            className="max-w-xs pl-9"
+            value={localEntityType}
+            onChange={e => setLocalEntityType(e.target.value)}
+          />
+        </div>
         <Button variant="outline" onClick={handleClear}>Clear</Button>
       </div>
 

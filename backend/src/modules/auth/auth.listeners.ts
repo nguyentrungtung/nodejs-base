@@ -10,11 +10,14 @@ export function registerAuthListeners(): void {
   });
 
   eventBus.on('email.verified', async (payload) => {
-    // Send welcome email on verification
-    await jobDispatcher.enqueue(MAIL_QUEUE, 'send-welcome-email', {
-      to: payload.email,
-      name: payload.email.split('@')[0],
-      appUrl: process.env['BASE_URL'] ?? 'http://localhost:3000',
-    });
+    try {
+      await jobDispatcher.enqueue(MAIL_QUEUE, 'send-welcome-email', {
+        to: payload.email,
+        name: payload.email.split('@')[0],
+        appUrl: process.env['BASE_URL'] ?? 'http://localhost:3000',
+      });
+    } catch (err) {
+      logger.error({ err, email: payload.email }, 'Failed to enqueue welcome email on verification');
+    }
   });
 }

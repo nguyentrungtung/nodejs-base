@@ -5,6 +5,7 @@ import { SettingsSubNav } from '@features/settings/SettingsSubNav';
 import { SystemSettingsNav } from '@features/settings/SystemSettingsNav';
 import { SystemSettingsForm } from '@features/settings/SystemSettingsForm';
 import { LocalizationForm } from '@features/settings/LocalizationForm';
+import { MaintenanceForm } from '@features/settings/MaintenanceForm';
 import type { SystemSettingsSection } from '@features/settings/SystemSettingsNav';
 
 function ComingSoonPanel({ label }: { label: string }) {
@@ -24,13 +25,13 @@ export function SettingsSystemPage() {
     <div className="space-y-4">
       <PageHeader title={t('ui.settings.systemSettingsTitle')} description={t('ui.settings.systemSettingsDesc')} />
       <SettingsSubNav />
-      <div className="flex gap-6 items-start">
-        <SystemSettingsNav activeItem={activeItem} onSelect={setActiveItem} />
-        <div className="flex-1 min-w-0">
+      <div className="flex flex-col md:flex-row gap-4 md:gap-6 items-start">
+        <SystemSettingsNav activeItem={activeItem} onSelect={setActiveItem} className="w-full md:w-60" />
+        <div className="flex-1 min-w-0 w-full">
           {activeItem === 'general' && <SystemSettingsForm />}
           {activeItem === 'localization' && <LocalizationForm />}
           {activeItem === 'security' && <ComingSoonPanel label={t('ui.settings.navSecurity')} />}
-          {activeItem === 'maintenance' && <ComingSoonPanel label={t('ui.settings.navMaintenance')} />}
+          {activeItem === 'maintenance' && <MaintenanceForm />}
         </div>
       </div>
     </div>

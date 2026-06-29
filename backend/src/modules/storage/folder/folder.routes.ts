@@ -2,6 +2,8 @@ import { Router } from 'express';
 import * as folderController from './folder.controller';
 import { authMiddleware } from '@common/middleware/auth.middleware';
 import { requirePermission } from '@common/middleware/require-permission.middleware';
+import { validate } from '@common/middleware/validate.middleware';
+import { createFolderSchema, updateFolderSchema } from './folder.schema';
 
 export const folderRouter = Router();
 
@@ -52,6 +54,7 @@ folderRouter.post(
   '/',
   authMiddleware,
   requirePermission('storage.manage'),
+  validate(createFolderSchema),
   folderController.createFolder
 );
 
@@ -84,6 +87,7 @@ folderRouter.patch(
   '/:id',
   authMiddleware,
   requirePermission('storage.manage'),
+  validate(updateFolderSchema),
   folderController.updateFolder
 );
 

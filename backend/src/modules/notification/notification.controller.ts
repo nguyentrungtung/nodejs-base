@@ -2,12 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import * as notifService from './notification.service';
 import { success } from '@common/utils/response.util';
 import { parsePaginationQuery } from '@common/utils/pagination.util';
+import { requireUser } from '@common/utils/request.util';
 import { sseManager } from './sse-manager';
 
 export async function listNotifications(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const pagination = parsePaginationQuery(req);
-    const result = await notifService.listNotifications(req.user!.sub, pagination);
+    const result = await notifService.listNotifications(requireUser(req).sub, pagination);
     res.json(success(result.items, { pagination: result }));
   } catch (e) {
     next(e);
@@ -16,7 +17,7 @@ export async function listNotifications(req: Request, res: Response, next: NextF
 
 export async function markAsRead(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    await notifService.markRead(req.params['id']!, req.user!.sub);
+    await notifService.markRead(req.params['id']!, requireUser(req).sub);
     res.json(success({ message: 'Notification marked as read' }));
   } catch (e) {
     next(e);
@@ -25,7 +26,7 @@ export async function markAsRead(req: Request, res: Response, next: NextFunction
 
 export async function markAllAsRead(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    await notifService.markAllRead(req.user!.sub);
+    await notifService.markAllRead(requireUser(req).sub);
     res.json(success({ message: 'All notifications marked as read' }));
   } catch (e) {
     next(e);
@@ -34,7 +35,7 @@ export async function markAllAsRead(req: Request, res: Response, next: NextFunct
 
 export async function getUnreadCount(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const count = await notifService.getUnreadCount(req.user!.sub);
+    const count = await notifService.getUnreadCount(requireUser(req).sub);
     res.json(success({ count }));
   } catch (e) {
     next(e);
@@ -42,7 +43,7 @@ export async function getUnreadCount(req: Request, res: Response, next: NextFunc
 }
 
 export function streamNotifications(req: Request, res: Response): void {
-  const userId = req.user!.sub;
+  const userId = requireUser(req).sub;
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');

@@ -32,3 +32,12 @@ export function getRedis(): Redis {
 }
 
 export const redis = getRedis();
+
+// BullMQ Workers use blocking commands (BLPOP) — must have maxRetriesPerRequest: null
+// and enableReadyCheck: false. Never share this connection with regular Redis usage.
+export function createBullMQConnection(): Redis {
+  return new Redis(config.redis.url, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+  });
+}

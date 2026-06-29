@@ -34,8 +34,8 @@ export function MediaLibraryPage() {
   const files = data?.data ?? [];
 
   return (
-    <div className="flex h-full min-h-0">
-      <aside className="w-56 shrink-0 border-r border-gray-200 p-3 overflow-y-auto">
+    <div className="flex flex-col md:flex-row h-full min-h-0 relative">
+      <aside className="w-full md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-border p-3 overflow-y-auto max-h-48 md:max-h-full">
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 px-2">
           {t('ui.media.folders')}
         </p>
@@ -45,7 +45,7 @@ export function MediaLibraryPage() {
         />
       </aside>
 
-      <main className="flex-1 flex flex-col min-w-0 p-4 gap-4 overflow-y-auto">
+      <main className="flex-1 flex flex-col min-w-0 p-4 gap-4 overflow-y-auto w-full">
         <div className="flex items-center justify-between gap-3">
           {/* Breadcrumb */}
           <nav className="flex items-center gap-1 text-sm min-w-0 flex-1">

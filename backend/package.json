@@ -14,7 +14,10 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
-    "prisma:studio": "prisma studio"
+    "prisma:studio": "prisma studio",
+    "minio:start": "bash scripts/start-minio.sh",
+    "minio:init": "tsx scripts/init-minio.ts",
+    "storage:test": "bash scripts/test-storage-switch.sh"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

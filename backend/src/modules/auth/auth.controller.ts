@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { authService } from './auth.service';
 import { success } from '../../common/utils/response.util';
 import { UnauthorizedException } from '../../common/exception/unauthorized.exception';
+import { requireUser } from '../../common/utils/request.util';
 import { REFRESH_TOKEN_TTL } from '../../common/constants/security.constant';
 
 const REFRESH_COOKIE = 'refresh_token';
@@ -74,7 +75,7 @@ export const authController = {
     try {
       const authHeader = req.headers.authorization ?? '';
       const accessToken = authHeader.replace('Bearer ', '');
-      await authService.logoutAll(req.user!.sub, accessToken);
+      await authService.logoutAll(requireUser(req).sub, accessToken);
       res.clearCookie(REFRESH_COOKIE, { httpOnly: true, path: '/', sameSite: 'lax' });
       res.status(200).json(success({ message: 'All sessions revoked' }));
     } catch (error) {

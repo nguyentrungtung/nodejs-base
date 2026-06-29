@@ -1,0 +1,169 @@
+openapi: "3.0.3"
+info:
+  title: "Social Login OAuth2 — API Additions"
+  version: "1.0.0"
+  description: |
+    Additions and modifications to the existing OpenAPI contract for feature 005.
+    Merge these paths into the existing contracts/openapi.yaml.
+
+paths:
+
+  # ── ALREADY EXISTS (no change to signature, backend adds guard middleware) ──
+
+  /api/v1/auth/google:
+    get:
+      tags: [Auth]
+      summary: Initiate Google OAuth login
+      description: |
+        Redirects to Google consent screen. Returns 503 if Google OAuth is disabled
+        in settings. CSRF state cookie is set (signed, httpOnly).
+      security: []
+      responses:
+        "302":
+          description: Redirect to Google consent screen
+        "503":
+          description: Google OAuth is disabled by administrator
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/auth/google/callback:
+    get:
+      tags: [Auth]
+      summary: Google OAuth callback
+      security: []
+      parameters:
+        - in: query
+          name: code
+          schema: { type: string }
+        - in: query
+          name: state
+          schema: { type: string }
+      responses:
+        "302":
+          description: |
+            Redirect to {FRONTEND_URL}/auth/callback?access_token=<jwt>
+            Sets refresh_token as httpOnly cookie.
+        "302 (error)":
+          description: Redirect to /login?error=oauth_failed on CSRF or auth failure
+
+  /api/v1/auth/facebook:
+    get:
+      tags: [Auth]
+      summary: Initiate Facebook OAuth login
+      description: Returns 503 if Facebook OAuth is disabled in settings.
+      security: []
+      responses:
+        "302":
+          description: Redirect to Facebook consent screen
+        "503":
+          description: Facebook OAuth is disabled by administrator
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/auth/facebook/callback:
+    get:
+      tags: [Auth]
+      summary: Facebook OAuth callback
+      security: []
+      responses:
+        "302":
+          description: Redirect to frontend with access_token or error
+
+  # ── MODIFIED: User profile now includes hasPassword + linkedProviders + avatarUrl ──
+
+  /api/v1/users/me:
+    get:
+      tags: [Users]
+      summary: Get current user profile (enhanced for OAuth)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/UserProfileExtended"
+
+components:
+  schemas:
+
+    UserProfileExtended:
+      type: object
+      description: Extended user profile including OAuth fields
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        avatarFileId:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          nullable: true
+          description: Avatar URL from OAuth provider (fallback when avatarFileId is null)
+        hasPassword:
+          type: boolean
+          description: True if user has a password set (false for OAuth-only accounts)
+        linkedProviders:
+          type: array
+          items:
+            type: string
+            enum: [google, facebook]
+          description: List of OAuth providers linked to this account
+        status:
+          type: string
+        locale:
+          type: string
+        timezone:
+          type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        code:
+          type: string
+        message:
+          type: string
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+# ── Settings API notes ──
+# GET /api/v1/settings/public — already exists, will return:
+#   oauth.google.enabled (boolean, isPublic=true)
+#   oauth.facebook.enabled (boolean, isPublic=true)
+#
+# GET/PATCH /api/v1/settings/:key — already exists, admin-only
+#   oauth.google.client_secret → always returned as "***" (masked)
+#   oauth.facebook.app_secret  → always returned as "***" (masked)
+#   Submitting empty string on PATCH → keep existing value unchanged

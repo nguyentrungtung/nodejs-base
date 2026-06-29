@@ -132,7 +132,7 @@ export function LocalizationForm() {
             onChange={(e) => setValues((v) => ({ ...v, timezone: e.target.value }))}
             className={selectClass}
           >
-            {Intl.supportedValuesOf('timeZone').map((tz) => (
+            {((Intl as any).supportedValuesOf('timeZone') as string[]).map((tz) => (
               <option key={tz} value={tz}>{tz}</option>
             ))}
           </select>

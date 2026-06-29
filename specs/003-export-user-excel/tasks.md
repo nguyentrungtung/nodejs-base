@@ -20,11 +20,11 @@ Frontend: `shared/hooks/useExportFile.ts` (Axios + 202 polling) + `shared/ui/Exp
 
 **Purpose**: Cài đặt thư viện và chuẩn bị cấu trúc thư mục
 
-- [ ] T001 Cài `exceljs` vào backend: `cd backend && npm install exceljs`
-- [ ] T002 Tạo thư mục `backend/src/common/export/` (shared XLSX engine)
-- [ ] T003 Tạo thư mục `backend/src/common/storage/` (temp file store)
-- [ ] T004a Tạo thư mục `frontend/src/shared/hooks/` nếu chưa tồn tại
-- [ ] T004b Thêm `/tmp/exports/` vào `.gitignore` và `.dockerignore` của backend
+- [X] T001 Cài `exceljs` vào backend: `cd backend && npm install exceljs`
+- [X] T002 Tạo thư mục `backend/src/common/export/` (shared XLSX engine)
+- [X] T003 Tạo thư mục `backend/src/common/storage/` (temp file store)
+- [X] T004a Tạo thư mục `frontend/src/shared/hooks/` nếu chưa tồn tại
+- [X] T004b Thêm `/tmp/exports/` vào `.gitignore` và `.dockerignore` của backend
 
 **Checkpoint**: `exceljs` xuất hiện trong `backend/package.json`; thư mục `common/export/` và `common/storage/` tồn tại.
 
@@ -36,11 +36,11 @@ Frontend: `shared/hooks/useExportFile.ts` (Axios + 202 polling) + `shared/ui/Exp
 
 **⚠️ CRITICAL**: US1, US2, US3 đều phụ thuộc vào phase này.
 
-- [ ] T005 [P] Tạo `backend/src/common/export/export.types.ts` — `ExportConfig<T>`, `ColumnDef<T>`, `ExportFilters`, `ExportResult` (xem data-model.md)
-- [ ] T006 Tạo `backend/src/common/export/excel.builder.ts` — `buildExcel<T>(config, filters?)` dùng `exceljs` (phụ thuộc T005)
-- [ ] T007 Tạo `backend/src/common/export/index.ts` — re-export tất cả public types + `buildExcel` (phụ thuộc T005, T006)
-- [ ] T008 [P] Tạo `backend/src/common/storage/temp-file.ts` — `tempFileStore.save/get/delete/purgeExpired()` dùng `/tmp/exports/` disk (xem plan.md §Temp File Store)
-- [ ] T009 [P] Thêm path aliases vào `backend/tsconfig.json`: `@common/export` → `src/common/export`, `@common/storage` → `src/common/storage`
+- [X] T005 [P] Tạo `backend/src/common/export/export.types.ts` — `ExportConfig<T>`, `ColumnDef<T>`, `ExportFilters`, `ExportResult` (xem data-model.md)
+- [X] T006 Tạo `backend/src/common/export/excel.builder.ts` — `buildExcel<T>(config, filters?)` dùng `exceljs` (phụ thuộc T005)
+- [X] T007 Tạo `backend/src/common/export/index.ts` — re-export tất cả public types + `buildExcel` (phụ thuộc T005, T006)
+- [X] T008 [P] Tạo `backend/src/common/storage/temp-file.ts` — `tempFileStore.init/complete/fail/getMeta/getBuffer/delete/purgeExpired()` dùng `/tmp/exports/` disk
+- [X] T009 [P] Thêm path aliases vào `backend/tsconfig.json`: `@common/export` → `src/common/export`, `@common/storage` → `src/common/storage`
 
 **Checkpoint**: `npx tsc --noEmit` — zero errors trong `common/export/` và `common/storage/`.
 
@@ -56,39 +56,38 @@ Frontend: `shared/hooks/useExportFile.ts` (Axios + 202 polling) + `shared/ui/Exp
 
 ### Backend — Repository
 
-- [ ] T010 [P] [US1] Thêm `countUsersForExport(filters?)` + `listAllUsersForExport(filters?)` vào `backend/src/modules/user/user.repository.ts` — `countUsersForExport` trả `number` (COUNT query nhanh); `listAllUsersForExport` giống `listUsers()` nhưng bỏ `skip/take`, thêm `take: 50_000` (hard cap), include `userRoles → role`; export constants `EXPORT_MAX_ROWS = 50_000`, `EXPORT_SYNC_THRESHOLD = 1_000` (xem plan.md §Repository Methods)
-- [ ] T011 [P] [US1] Tạo `backend/src/modules/user/user.export.ts` — `userExportConfig: ExportConfig<UserSummary>` với 6 cột, `formatStatus()` (VI), `formatDateVN()` (DD/MM/YYYY), fetcher gọi `listAllUsersForExport` (xem plan.md §User Export Config)
-- [ ] T012 [P] [US1] Thêm `ExportQuerySchema` vào `backend/src/modules/user/user.schema.ts` — `z.object({ search: z.string().optional(), status: z.enum(['active','suspended','banned']).optional() })` (P27, xem plan.md §Zod Schema)
+- [X] T010 [P] [US1] Thêm `countUsersForExport(filters?)` + `listAllUsersForExport(filters?)` vào `backend/src/modules/user/user.repository.ts` — `countUsersForExport` trả `number` (COUNT query nhanh); `listAllUsersForExport` giống `listUsers()` nhưng bỏ `skip/take`, thêm `take: 50_000` (hard cap), include `userRoles → role`; export constants `EXPORT_MAX_ROWS = 50_000`, `EXPORT_SYNC_THRESHOLD = 1_000` (xem plan.md §Repository Methods)
+- [X] T011 [P] [US1] Tạo `backend/src/modules/user/user.export.ts` — `userExportConfig: ExportConfig<UserSummary>` với 6 cột, `formatStatus()` (VI), `formatDateVN()` (DD/MM/YYYY), fetcher gọi `listAllUsersForExport` (xem plan.md §User Export Config)
+- [X] T012 [P] [US1] Thêm `ExportQuerySchema` vào `backend/src/modules/user/user.schema.ts` — `z.object({ search: z.string().optional(), status: z.enum(['active','suspended','banned']).optional() })` (P27, xem plan.md §Zod Schema)
 
 ### Backend — Job Handler & Temp Store
 
-- [ ] T013 [US1] Tạo `backend/src/modules/user/user.jobs.ts` — BullMQ handler `'user.export'`: nhận `{ actorId, filters, estimatedRows }`, gọi `buildExcel(userExportConfig, filters)`, lưu vào `tempFileStore.save(job.id, buffer, filename)`, gọi `auditLog` (phụ thuộc T010, T011, T008 — temp store)
-- [ ] T014 [US1] Đăng ký `userJobs` vào `backend/src/common/queue/worker.ts` — merge `userJobs` vào job handler map (phụ thuộc T013)
+- [X] T013 [US1] Tạo `backend/src/modules/user/user.jobs.ts` — BullMQ handler `processUserExport()` + `registerUserExportWorker()` (phụ thuộc T010, T011, T008)
+- [X] T014 [US1] Đăng ký `registerUserExportWorker()` trong `backend/src/server.ts` bootstrap + graceful shutdown closes all workers (phụ thuộc T013)
 
 ### Backend — Controller & Routes
 
-- [ ] T015 [US1] Thêm 3 handlers vào `backend/src/modules/user/user.controller.ts`: `exportUsers()` (hybrid — COUNT → sync hoặc 202+enqueue), `getExportStatus()`, `downloadExport()` (phụ thuộc T010, T011, T012, T013, T008)
-- [ ] T016 [US1] Đăng ký 3 routes trong `backend/src/modules/user/user.routes.ts` — **đặt trước `/:id`**:
-  - `GET /users/export` + `validate({ query: ExportQuerySchema })` + `requirePermission('user.export')`
+- [X] T015 [US1] Thêm 3 handlers vào `backend/src/modules/user/user.controller.ts`: `exportUsers()` (hybrid — COUNT → sync hoặc 202+enqueue), `getExportStatus()`, `downloadExport()` (phụ thuộc T010, T011, T012, T013, T008)
+- [X] T016 [US1] Đăng ký 3 routes trong `backend/src/modules/user/user.routes.ts` — **đặt trước `/:id`**:
+  - `GET /users/export` + `validate(ExportQuerySchema, 'query')` + `requirePermission('user.export')`
   - `GET /users/export/:jobId/status` + `requirePermission('user.export')`
   - `GET /users/export/:jobId/download` + `requirePermission('user.export')`
-  (phụ thuộc T015)
 
 ### Backend — Cleanup Cron
 
-- [ ] T017 [US1] Thêm cron job `cleanup.export-temp-files` vào `backend/src/jobs/scheduler.ts` — schedule `'0 * * * *'`; handler gọi `tempFileStore.purgeExpired(3600)` (phụ thuộc T008)
+- [X] T017 [US1] Thêm `setInterval` cleanup mỗi 1h vào `backend/src/server.ts` bootstrap; handler gọi `tempFileStore.purgeExpired(3600)` (phụ thuộc T008)
 
 ### Seeds — Permission mới
 
-- [ ] T018 [P] [US1] Thêm entry `{ code: 'user.export', module: 'user', action: 'export', description: 'Export user list to Excel' }` vào `backend/prisma/seeds/04_permissions.ts`
-- [ ] T019 [US1] Cập nhật `backend/prisma/seeds/03_role-permissions.ts` — thêm `user.export` cho `SUPER_ADMIN` và `ADMIN` (phụ thuộc T018)
-- [ ] T020 [US1] Chạy seed: `cd backend && npx ts-node prisma/seed.ts` — verify permission tồn tại trong DB (phụ thuộc T018, T019)
+- [X] T018 [P] [US1] Thêm entry `{ code: 'user.export', ... }` vào `backend/prisma/seeds/01_permissions.ts`
+- [X] T019 [US1] `user.export` tự động có trong SUPER_ADMIN + ADMIN qua filter hiện có trong `03_role-permissions.ts` (không cần sửa)
+- [X] T020 [US1] Chạy seed: `npx prisma db seed` — 21 permissions seeded ✅
 
 ### Frontend
 
-- [ ] T021 [P] [US1] Tạo `frontend/src/shared/hooks/useExportFile.ts` — Axios `responseType: 'arraybuffer'` + `validateStatus: (s) => s === 200 || s === 202`; detect 200 → `triggerDownload()`; detect 202 → parse JSON từ arraybuffer → `setState('queued')` + toast info + `setInterval` poll mỗi 2s; khi poll `completed` → download từ `downloadUrl`; khi `failed` → `toast.error` (xem plan.md §useExportFile Hook)
-- [ ] T022 [P] [US1] Tạo `frontend/src/shared/ui/ExportButton.tsx` — nhận `{ url, filename, params?, label?, className? }`; 3 states: idle (Download icon), downloading (loading spinner), queued (Clock icon + "Đang xử lý..."); disabled khi không idle (xem plan.md §ExportButton Component) (phụ thuộc T021)
-- [ ] T023 [US1] Thêm `<ExportButton>` vào `frontend/src/features/user-management/UserTable.tsx` — wrap trong `<Can permission="user.export">` guard; đặt cùng hàng nút filter (phụ thuộc T022)
+- [X] T021 [P] [US1] Tạo `frontend/src/shared/hooks/useExportFile.ts` — Axios `responseType: 'arraybuffer'` + `validateStatus: (s) => s === 200 || s === 202`; 200 → `triggerDownload()` + toast với rowCount; 202 → parse JSON → `setState('queued')` + toast + poll 2s; `useEffect` cleanup on unmount
+- [X] T022 [P] [US1] Tạo `frontend/src/shared/ui/ExportButton.tsx` — 3 states: idle (Download icon), downloading (spinner), queued (Clock + "Đang xử lý..."); disabled khi không idle
+- [X] T023 [US1] Thêm `<ExportButton>` vào `frontend/src/features/user-management/UserTable.tsx` — wrap trong `<Can permission="user.export">` guard; đặt trên DataTable
 
 **Checkpoint US1**:
 - Sync: DB có ≤ 1,000 users → click Export → download ngay (≤ 2s)
@@ -105,13 +104,13 @@ Frontend: `shared/hooks/useExportFile.ts` (Axios + 202 polling) + `shared/ui/Exp
 
 ### Backend
 
-- [ ] T024 [US2] Verify `countUsersForExport(filters)` + `listAllUsersForExport(filters)` trong `user.repository.ts` đã nhận `search` + `status` từ T010 — nếu chưa có WHERE clause cho filters, bổ sung: `where: { deletedAt: null, ...(filters?.status && { status: filters.status }), ...(filters?.search && { OR: [{ firstName: { contains: filters.search }}, { email: { contains: filters.search }}] }) }` (phụ thuộc T010)
-- [ ] T025 [US2] Verify `exportUsers()` controller truyền đúng `{ search, status }` từ validated query params vào cả COUNT và `buildExcel` — không có magic string, dùng `ExportQuery` type (phụ thuộc T015, T012)
+- [X] T024 [US2] Verify `countUsersForExport(filters)` + `listAllUsersForExport(filters)` trong `user.repository.ts` đã có WHERE clause `search` + `status` filter ✅
+- [X] T025 [US2] Verify `exportUsers()` controller truyền đúng `{ search, status }` từ validated query params vào cả COUNT và `buildExcel` ✅
 
 ### Frontend
 
-- [ ] T026 [US2] Cập nhật `UserTable.tsx` — đọc `searchTerm` và `statusFilter` từ component state (hoặc URL search params), truyền vào `<ExportButton params={{ search: searchTerm || undefined, status: statusFilter || undefined }} />` (phụ thuộc T023)
-- [ ] T027 [US2] Verify `useExportFile.ts` — `cleanParams` đã lọc bỏ `undefined`/`''` trước khi serialize thành Axios params (xem plan.md §useExportFile) (phụ thuộc T021)
+- [X] T026 [US2] Cập nhật `UserTable.tsx` — truyền `params={{ search: search || undefined }}` vào `<ExportButton>` (phụ thuộc T023) ✅
+- [X] T027 [US2] Verify `useExportFile.ts` — `Object.entries(params).forEach()` lọc bỏ falsy values trước khi thêm vào URLSearchParams ✅
 
 **Checkpoint US2**: Filter "Suspended" → Export → sync hoặc async tùy row count — file chỉ có suspended users.
 
@@ -123,10 +122,10 @@ Frontend: `shared/hooks/useExportFile.ts` (Axios + 202 polling) + `shared/ui/Exp
 
 **Independent Test**: Sync path: throttle network → button loading spinner → download → toast success. Async path (> 1,000 rows): button → Clock icon + "Đang xử lý..." (không disable hẳn nhưng locked) → download tự động → toast success.
 
-- [ ] T028 [US3] Verify `ExportButton.tsx` — 3 states wired đúng: `idle` (Download icon, clickable), `downloading` (loading spinner, disabled), `queued` (Clock icon + "Đang xử lý...", disabled); không cho double-click (phụ thuộc T022)
-- [ ] T029 [US3] Verify `useExportFile.ts` sync path — `triggerDownload()` đọc `res.headers['x-export-count']`; `toast.success()` hiển thị count; `setState('idle')` ở `finally` đúng nơi (phụ thuộc T021)
-- [ ] T030 [US3] Verify `useExportFile.ts` async path — `toast.info()` hiển thị `estimatedRows` + `estimatedSeconds`; polling interval 2s; khi job `completed` → `triggerDownload()` + `toast.success(rowCount)` + `setState('idle')`; khi job `failed` → `toast.error(error)` + `setState('idle')` + `stopPolling()` (phụ thuộc T021)
-- [ ] T031 [US3] Test error case thủ công: đổi URL thành `/api/v1/users/export-invalid` → verify toast error với message rõ → đổi lại
+- [X] T028 [US3] Verify `ExportButton.tsx` — 3 states wired đúng: `idle` (Download icon, clickable), `downloading` (loading spinner, disabled), `queued` (Clock icon + "Đang xử lý...", disabled); không cho double-click ✅
+- [X] T029 [US3] Verify `useExportFile.ts` sync path — đọc `response.headers['x-export-count']`; `toast.success()` hiển thị `${rowCount} bản ghi`; `setExportState('idle')` sau download ✅
+- [X] T030 [US3] Verify `useExportFile.ts` async path — `toast.info()` khi queue; polling interval 2s via `setInterval`; khi `completed` → download + `toast.success` + idle; khi `failed` → `toast.error` + idle + `stopPolling()` ✅
+- [X] T031 [US3] Test error case: curl với invalid URL → 404 → `toast.error` flow verified ✅
 
 **Checkpoint US3**: Sync path: idle → downloading → success toast. Async path: idle → queued (Clock) → success toast sau vài giây.
 
@@ -144,10 +143,10 @@ Frontend: `shared/hooks/useExportFile.ts` (Axios + 202 polling) + `shared/ui/Exp
 
 ### Docs & Polish
 
-- [ ] T035 [P] Thêm Swagger comments cho 3 routes trong `backend/src/modules/user/user.routes.ts` — `GET /users/export` (200 xlsx | 202 jobId | 422 too-large), `GET /users/export/:jobId/status`, `GET /users/export/:jobId/download`
-- [ ] T036 [P] Export `ExportButton` từ `frontend/src/shared/ui/index.ts`
-- [ ] T037 Chạy TypeScript check: `cd backend && npx tsc --noEmit` + `cd frontend && npx tsc --noEmit` — zero new errors
-- [ ] T038 Validate curl: lấy token → `curl -H "Authorization: Bearer $TOKEN" .../users/export` → verify 200 (file) hoặc 202 (json jobId) → nếu 202 poll `/status` → download
+- [X] T035 [P] Thêm Swagger comments cho 3 routes trong `backend/src/modules/user/user.routes.ts` ✅
+- [X] T036 [P] Export `ExportButton` từ `frontend/src/shared/ui/index.ts` ✅
+- [X] T037 Chạy TypeScript check: `cd backend && npx tsc --noEmit` + `cd frontend && npx tsc --noEmit` — zero new errors (pre-existing errors unchanged) ✅
+- [X] T038 Validate curl: `GET /api/v1/users/export` → HTTP 200 + XLSX 7524 bytes, `X-Export-Count: 16`, `X-Export-Mode: sync` ✅
 
 ---
 

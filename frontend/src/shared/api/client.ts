@@ -67,6 +67,13 @@ apiClient.interceptors.response.use(
         isRefreshing = false;
       }
     }
+
+    if (error.response?.status === 503 && error.response?.data?.errorCode === 'MAINTENANCE_MODE') {
+      if (window.location.pathname !== '/maintenance') {
+        window.location.href = '/maintenance';
+      }
+    }
+
     return Promise.reject(error);
   },
 );

@@ -14,19 +14,20 @@ const NAV_ITEMS: { key: SystemSettingsSection; i18nKey: string; Icon: React.Elem
 interface Props {
   activeItem: SystemSettingsSection;
   onSelect: (item: SystemSettingsSection) => void;
+  className?: string;
 }
 
-export function SystemSettingsNav({ activeItem, onSelect }: Props) {
+export function SystemSettingsNav({ activeItem, onSelect, className }: Props) {
   const { t } = useTranslation();
   return (
-    <div className="rounded-lg border bg-card p-2 space-y-0.5 w-60 shrink-0">
+    <div className={clsx("rounded-lg border bg-card p-1 md:p-2 flex flex-row md:flex-col gap-1 overflow-x-auto shrink-0", className)}>
       {NAV_ITEMS.map(({ key, i18nKey, Icon }) => (
         <button
           key={key}
           type="button"
           onClick={() => onSelect(key)}
           className={clsx(
-            'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm w-full text-left transition-colors',
+            'flex items-center gap-2 md:gap-3 px-3 py-2 md:py-2.5 rounded-md text-sm md:w-full text-left transition-colors whitespace-nowrap shrink-0',
             activeItem === key
               ? 'bg-primary/10 text-primary font-medium'
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',

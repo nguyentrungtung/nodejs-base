@@ -32,16 +32,18 @@ const navItems: NavItemType[] = [
 
 interface AdminSidebarProps {
   collapsed?: boolean;
+  mobileOpen?: boolean;
+  setMobileOpen?: (open: boolean) => void;
 }
 
-export function AdminSidebar({ collapsed = false }: AdminSidebarProps) {
+export function AdminSidebar({ collapsed = false, mobileOpen = false, setMobileOpen }: AdminSidebarProps) {
   const { pathname } = useLocation();
   const { permissions } = useAuth();
   const { data: publicSettings } = usePublicSettings();
   const siteName = publicSettings?.['app.name'] || 'MyApp';
   const logoUrl = publicSettings?.['app_logo_url'] || '';
   
-  const hasAccess = (item: NavItemType) => {
+  const hasAccess = (item: NavItemType): boolean => {
     if (item.permission) return permissions.includes(item.permission);
     if (item.children) return item.children.some(child => hasAccess(child));
     return true;
@@ -50,12 +52,13 @@ export function AdminSidebar({ collapsed = false }: AdminSidebarProps) {
   return (
     <aside
       className={clsx(
-        'flex flex-col h-full bg-card border-r transition-all duration-200',
-        collapsed ? 'w-12' : 'w-60',
+        'fixed inset-y-0 left-0 z-50 md:relative flex flex-col h-full bg-card border-r transition-transform md:transition-all duration-200',
+        collapsed ? 'w-12 hidden md:flex' : 'w-64',
+        mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
       )}
     >
       {/* Logo */}
-      <div className={clsx('flex items-center gap-2 border-b', collapsed ? 'h-14 justify-center px-2' : 'h-14 px-4')}>
+      <div className={clsx('flex items-center gap-2 border-b shrink-0', collapsed ? 'h-14 justify-center px-2' : 'h-14 px-4')}>
         {logoUrl && (
           <img src={logoUrl} alt={String(siteName)} className="h-6 w-6 object-contain" />
         )}

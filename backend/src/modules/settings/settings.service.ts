@@ -4,24 +4,44 @@ import { NotFoundException, HttpException } from '@common/exception';
 import { UpdateSettingDto, TestEmailConnectionDto, TestStorageConnectionDto } from './settings.schema';
 import { S3Client, ListObjectsV2Command, S3ClientConfig } from '@aws-sdk/client-s3';
 import { invalidateStorageAdapterCache } from '../storage/storage.factory';
+import { eventBus } from '@common/events/mitt-event-bus';
+import type { SettingSummary } from './settings.types';
+
+const MASKED_SETTING_KEYS = new Set([
+  'oauth.google.client_secret',
+  'oauth.facebook.app_secret',
+  'smtp.password',
+  'email.api_key',
+  'email.secret_key',
+  'storage.secret_key',
+]);
+
+function maskSensitive(s: SettingSummary): SettingSummary {
+  if (MASKED_SETTING_KEYS.has(s.key) && s.value) return { ...s, value: '***' };
+  return s;
+}
 
 export async function getSetting(key: string) {
   const setting = await settingsRepo.findByKey(key);
   if (!setting) throw new NotFoundException(`Setting '${key}' not found`);
-  return setting;
+  return maskSensitive(setting);
 }
 
 export async function getPublicSettings() {
-  return settingsRepo.findPublic();
+  const settings = await settingsRepo.findPublic();
+  return settings.map(maskSensitive);
 }
 
 export async function listSettings(group?: string) {
-  if (group) return settingsRepo.findByGroup(group);
-  return settingsRepo.findAll();
+  const settings = group ? await settingsRepo.findByGroup(group) : await settingsRepo.findAll();
+  return settings.map(maskSensitive);
 }
 
 export async function updateSetting(key: string, dto: UpdateSettingDto, actorId?: string) {
-  // We now allow upserting new settings gracefully
+  // Skip update if a masked key receives an empty string (frontend sends '' when no new value entered)
+  if (MASKED_SETTING_KEYS.has(key) && dto.value === '') {
+    return getSetting(key);
+  }
 
   if (key === 'localization.timezone') {
     try {
@@ -31,9 +51,19 @@ export async function updateSetting(key: string, dto: UpdateSettingDto, actorId?
     }
   }
 
+  const existing = await settingsRepo.findByKey(key);
   const result = await settingsRepo.upsert(key, dto.value, actorId);
+
   if (key.startsWith('storage.')) invalidateStorageAdapterCache();
-  return result;
+
+  eventBus.emit('setting.updated', {
+    key,
+    oldValue: existing?.value ?? null,
+    newValue: dto.value,
+    updatedBy: actorId ?? '',
+  });
+
+  return maskSensitive(result);
 }
 
 export async function testStorageConnection(

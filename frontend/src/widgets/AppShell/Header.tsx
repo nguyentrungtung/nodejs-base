@@ -1,4 +1,4 @@
-import { LogOut, ChevronDown, User } from 'lucide-react';
+import { LogOut, ChevronDown, User, Menu } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Avatar from '@radix-ui/react-avatar';
@@ -9,9 +9,10 @@ import { NotificationBell } from '@features/notification/NotificationBell';
 
 interface HeaderProps {
   breadcrumbs?: Array<{ label: string; href?: string }>;
+  onMenuClick?: () => void;
 }
 
-export function Header({ breadcrumbs }: HeaderProps) {
+export function Header({ breadcrumbs, onMenuClick }: HeaderProps) {
   const { user, logout } = useAuth();
 
   const initials = user
@@ -19,8 +20,17 @@ export function Header({ breadcrumbs }: HeaderProps) {
     : '?';
 
   return (
-    <header className="h-14 border-b bg-card flex items-center px-6 gap-4 shrink-0">
-      <div className="flex-1">
+    <header className="h-14 border-b bg-card flex items-center px-4 md:px-6 gap-2 md:gap-4 shrink-0">
+      {onMenuClick && (
+        <button 
+          onClick={onMenuClick}
+          className="md:hidden flex items-center justify-center h-9 w-9 rounded-md hover:bg-accent text-muted-foreground outline-none"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+      )}
+      
+      <div className="flex-1 overflow-hidden">
         {breadcrumbs && <BreadcrumbNav items={breadcrumbs} />}
       </div>
 

@@ -5,10 +5,31 @@ import { config } from './config/env.config';
 import { logger } from './common/logger/logger';
 import { prisma } from './common/db/prisma';
 import { redis } from './common/cache/redis';
+import { closeAllWorkers } from './common/queue/worker';
+import { tempFileStore } from './common/storage/temp-file';
+import { registerOAuthStrategies } from './modules/auth/oauth/oauth-strategy-loader';
+import { eventBus } from './common/events/mitt-event-bus';
 
 async function bootstrap(): Promise<void> {
   const app = createApp();
   const server = http.createServer(app);
+
+  // Register OAuth strategies from DB settings (with env var fallback)
+  try {
+    await registerOAuthStrategies();
+    logger.info('OAuth strategies registered');
+  } catch (err) {
+    logger.warn({ err }, 'Could not register OAuth strategies — credentials may not be configured');
+  }
+
+  // Hot-reload OAuth strategies when admin updates credentials
+  eventBus.on('setting.updated', ({ key }) => {
+    if (key.startsWith('oauth.')) {
+      registerOAuthStrategies().catch((err) => {
+        logger.error({ err, key }, 'Failed to reload OAuth strategies after setting update');
+      });
+    }
+  });
 
   // Start listening
   await new Promise<void>((resolve, reject) => {
@@ -18,6 +39,26 @@ async function bootstrap(): Promise<void> {
 
   logger.info(`Server listening on port ${config.port} (${config.env})`);
 
+  // Register BullMQ workers
+  if (config.queue.driver !== 'memory') {
+    try {
+      const { registerUserExportWorker } = await import('./modules/user/user.jobs');
+      registerUserExportWorker();
+      logger.info('User export worker registered');
+    } catch (err) {
+      logger.warn({ err }, 'Could not register user export worker');
+    }
+  }
+
+  // Hourly cleanup of expired temp export files
+  setInterval(() => {
+    try {
+      tempFileStore.purgeExpired(3600);
+    } catch {
+      // ignore cleanup errors
+    }
+  }, 60 * 60 * 1000);
+
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     logger.info(`${signal} received, starting graceful shutdown...`);
@@ -26,6 +67,9 @@ async function bootstrap(): Promise<void> {
       logger.info('HTTP server closed');
 
       try {
+        await closeAllWorkers();
+        logger.info('Workers closed');
+
         await prisma.$disconnect();
         logger.info('Database disconnected');
 

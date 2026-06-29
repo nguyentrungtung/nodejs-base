@@ -18,6 +18,9 @@ export type UserProfile = UserSummary & {
   locale: string;
   timezone: string;
   avatarFileId: string | null;
+  avatarUrl: string | null;
+  hasPassword: boolean;
+  linkedProviders: string[];
   phoneNumber: string | null;
   address: string | null;
   city: string | null;

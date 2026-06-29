@@ -27,7 +27,8 @@ export function SystemSettingsForm() {
     () => ({
       siteName: getVal(settings, 'app.name', 'MyApp'),
       logoUrl: getVal(settings, 'app_logo_url', ''),
-      maintenanceMode: getBool(settings, 'feature.maintenance_mode', false),
+      maintenanceMode: getBool(settings, 'system.maintenance_mode', false),
+      maintenanceMessage: getVal(settings, 'system.maintenance_message', ''),
       metaTitle: getVal(settings, 'seo.meta_title', 'MyApp'),
       metaDescription: getVal(settings, 'seo.meta_description', ''),
       metaKeywords: getVal(settings, 'seo.meta_keywords', ''),
@@ -52,7 +53,8 @@ export function SystemSettingsForm() {
     try {
       await Promise.all([
         updateSetting.mutateAsync({ key: 'app.name', value: values.siteName }),
-        updateSetting.mutateAsync({ key: 'feature.maintenance_mode', value: values.maintenanceMode }),
+        updateSetting.mutateAsync({ key: 'system.maintenance_mode', value: values.maintenanceMode }),
+        updateSetting.mutateAsync({ key: 'system.maintenance_message', value: values.maintenanceMessage }),
         updateSetting.mutateAsync({ key: 'seo.meta_title', value: values.metaTitle }),
         updateSetting.mutateAsync({ key: 'seo.meta_description', value: values.metaDescription }),
         updateSetting.mutateAsync({ key: 'seo.meta_keywords', value: values.metaKeywords }),
@@ -171,28 +173,43 @@ export function SystemSettingsForm() {
 
         <hr className="border-border" />
 
-        <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
-            <label className="text-sm font-medium">{t('ui.settings.maintenanceMode')}</label>
-            <p className="text-sm text-muted-foreground">
-              {t('ui.settings.maintenanceModeDesc')}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={values.maintenanceMode}
-            onClick={() => setValues((v) => ({ ...v, maintenanceMode: !v.maintenanceMode }))}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              values.maintenanceMode ? 'bg-primary' : 'bg-input'
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                values.maintenanceMode ? 'translate-x-6' : 'translate-x-1'
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div className="space-y-0.5">
+              <label className="text-sm font-medium">{t('ui.settings.maintenanceMode')}</label>
+              <p className="text-sm text-muted-foreground">
+                {t('ui.settings.maintenanceModeDesc')}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={values.maintenanceMode}
+              onClick={() => setValues((v) => ({ ...v, maintenanceMode: !v.maintenanceMode }))}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                values.maintenanceMode ? 'bg-primary' : 'bg-input'
               }`}
-            />
-          </button>
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  values.maintenanceMode ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {values.maintenanceMode && (
+            <div className="space-y-2 mt-4">
+              <label className="text-sm font-medium">Nội dung thông báo bảo trì</label>
+              <Input
+                value={values.maintenanceMessage}
+                onChange={(e) => setValues((v) => ({ ...v, maintenanceMessage: e.target.value }))}
+                className="max-w-md"
+                placeholder="Hệ thống đang được bảo trì..."
+              />
+              <p className="text-sm text-muted-foreground">Thông báo sẽ được hiển thị với người dùng khi hệ thống bật chế độ bảo trì.</p>
+            </div>
+          )}
         </div>
       </div>
 

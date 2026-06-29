@@ -13,6 +13,7 @@ import { Button } from '@shared/ui/button';
 import { Input } from '@shared/ui/input';
 import { PageHeader } from '@shared/ui/page-header';
 import { DataTable } from '@shared/ui/data-table';
+import { ChangePasswordForm } from '@features/user-profile/ChangePasswordForm';
 
 const updateProfileSchema = z.object({
   firstName: z.string().min(1).optional(),
@@ -38,6 +39,10 @@ export function ProfilePage() {
     onSuccess: (res) => {
       setUser(res.data.data);
       queryClient.invalidateQueries({ queryKey: ['profile'] });
+      toast.success(t('ui.profile.updateSuccess', 'Cập nhật hồ sơ thành công!'));
+    },
+    onError: () => {
+      toast.error(t('ui.profile.updateError', 'Có lỗi xảy ra khi cập nhật hồ sơ!'));
     },
   });
 
@@ -57,16 +62,37 @@ export function ProfilePage() {
     }
   });
 
-  const { register, handleSubmit, formState: { isSubmitting } } = useForm<UpdateProfileForm>({
+  const { register, handleSubmit, formState: { isSubmitting, errors } } = useForm<UpdateProfileForm>({
     resolver: zodResolver(updateProfileSchema),
     values: profile ?? {},
   });
 
   if (isLoading) return <div>Loading...</div>;
 
+  const user = profile;
+  const hasPassword: boolean = user?.hasPassword ?? true;
+  const linkedProviders: string[] = user?.linkedProviders ?? [];
+  const avatarSrc: string | undefined = user?.avatarFileId
+    ? undefined
+    : (user?.avatarUrl ?? undefined);
+
   return (
     <div className="space-y-8 max-w-2xl">
       <PageHeader title={t('ui.profile.title', 'My Profile')} />
+
+      {avatarSrc && (
+        <div className="flex items-center gap-4">
+          <img
+            src={avatarSrc}
+            alt="Avatar"
+            className="h-16 w-16 rounded-full object-cover border"
+          />
+          <div>
+            <p className="font-medium">{user?.firstName} {user?.lastName}</p>
+            <p className="text-sm text-muted-foreground">{user?.email}</p>
+          </div>
+        </div>
+      )}
 
       <div className="border rounded-lg p-6 space-y-4">
         <h2 className="font-semibold">{t('ui.profile.personalInfo', 'Personal Information')}</h2>
@@ -75,19 +101,45 @@ export function ProfilePage() {
             <div>
               <label className="text-sm font-medium">{t('ui.users.firstName')}</label>
               <Input {...register('firstName')} />
+              {errors.firstName && <p className="text-xs text-destructive mt-1">{errors.firstName.message}</p>}
             </div>
             <div>
               <label className="text-sm font-medium">{t('ui.users.lastName')}</label>
               <Input {...register('lastName')} />
+              {errors.lastName && <p className="text-xs text-destructive mt-1">{errors.lastName.message}</p>}
             </div>
           </div>
           <div>
             <label className="text-sm font-medium">{t('ui.profile.displayName', 'Display name')}</label>
             <Input {...register('displayName')} />
+            {errors.displayName && <p className="text-xs text-destructive mt-1">{errors.displayName.message}</p>}
           </div>
           <Button type="submit" loading={isSubmitting || updateMutation.isPending}>{t('ui.common.saveChanges')}</Button>
         </form>
       </div>
+
+      {hasPassword ? (
+        <div className="border rounded-lg p-6 space-y-4">
+          <h2 className="font-semibold">{t('ui.profile.changePassword', 'Change Password')}</h2>
+          <ChangePasswordForm />
+        </div>
+      ) : (
+        <div className="border rounded-lg p-6 space-y-2 bg-muted/30">
+          <h2 className="font-semibold">{t('ui.profile.linkedAccounts', 'Linked Accounts')}</h2>
+          <p className="text-sm text-muted-foreground">
+            {t('ui.profile.oauthOnly', 'This account was created via social login.')}
+          </p>
+          {linkedProviders.length > 0 && (
+            <div className="flex gap-2 flex-wrap">
+              {linkedProviders.map((p) => (
+                <span key={p} className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize">
+                  {p}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="border rounded-lg p-6 space-y-4">
         <div className="flex items-center gap-2">
