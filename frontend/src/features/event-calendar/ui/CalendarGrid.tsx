@@ -1,11 +1,18 @@
-// T021 (plan.md) — Full calendar grid: header row + day cells with events
+// T021 / T026 — Full calendar grid: header + event CRUD (create, edit, delete)
 
+import { useState } from 'react';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
 import { CalendarHeader } from './CalendarHeader';
+import { EventCard } from './EventCard';
+import { EventFormModal } from './EventFormModal';
 import { CalendarCell } from '@entities/event/calendar-cell';
 import { useCalendar } from '../model/useCalendar';
 import { useEvents } from '@entities/event/use-events';
+import { useEventMutations } from '../model/use-event-mutations';
+import { ConfirmDialog } from '@shared/ui/ConfirmDialog';
 import { LoadingSpinner } from '@shared/ui/loading-spinner';
+import type { EventSummary, CreateEventDto } from '@entities/event/types';
 
 const WEEK_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -17,6 +24,89 @@ interface CalendarGridProps {
 export function CalendarGrid({ onSettings }: CalendarGridProps) {
   const { monthStr, monthLabel, grid, prevMonth, nextMonth } = useCalendar();
   const { data: events = [], isLoading, isError } = useEvents(monthStr);
+  const { createMutation, updateMutation, deleteMutation } = useEventMutations(monthStr);
+
+  // ── Modal state ────────────────────────────────────────────────────────────
+  const [formOpen, setFormOpen] = useState(false);
+  const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
+  const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string>('');
+
+  // ── Delete confirm state ───────────────────────────────────────────────────
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [eventToDeleteId, setEventToDeleteId] = useState<string | null>(null);
+
+  // ── Handlers ───────────────────────────────────────────────────────────────
+
+  /** User clicks an empty area of a day cell → open modal in create mode. */
+  function handleDayClick(dateStr: string) {
+    setSelectedEvent(null);
+    setSelectedDate(dateStr);
+    setFormMode('create');
+    setFormOpen(true);
+  }
+
+  /** User clicks an event chip → open modal in edit mode. */
+  function handleEventEdit(event: EventSummary) {
+    setSelectedEvent(event);
+    setSelectedDate(event.eventDate);
+    setFormMode('edit');
+    setFormOpen(true);
+  }
+
+  /** User clicks the delete icon on an event chip → open confirm dialog. */
+  function handleDeleteRequest(id: string) {
+    setEventToDeleteId(id);
+    setDeleteConfirmOpen(true);
+  }
+
+  /** User confirms delete. */
+  function handleDeleteConfirm() {
+    if (!eventToDeleteId) return;
+    deleteMutation.mutate(eventToDeleteId, {
+      onSuccess: () => {
+        setDeleteConfirmOpen(false);
+        setEventToDeleteId(null);
+        toast.success('Event deleted');
+      },
+      onError: () => {
+        toast.error('Failed to delete event');
+      },
+    });
+  }
+
+  /** Form submitted from EventFormModal. */
+  function handleFormSubmit(data: CreateEventDto) {
+    if (formMode === 'create') {
+      createMutation.mutate(data, {
+        onSuccess: () => {
+          setFormOpen(false);
+          toast.success('Event created');
+        },
+        onError: () => {
+          toast.error('Failed to create event');
+        },
+      });
+    } else if (selectedEvent) {
+      updateMutation.mutate(
+        { id: selectedEvent.id, dto: data },
+        {
+          onSuccess: () => {
+            setFormOpen(false);
+            toast.success('Event updated');
+          },
+          onError: () => {
+            toast.error('Failed to update event');
+          },
+        },
+      );
+    }
+  }
+
+  const isSubmitting =
+    createMutation.isPending || updateMutation.isPending;
+
+  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <div className="space-y-4">
@@ -51,18 +141,59 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
 
           {/* Day cells */}
           <div className="grid grid-cols-7">
-            {grid.map((day) => (
-              <CalendarCell
-                key={format(day.date, 'yyyy-MM-dd')}
-                day={day}
-                events={events.filter(
-                  (e) => e.eventDate === format(day.date, 'yyyy-MM-dd'),
-                )}
-              />
-            ))}
+            {grid.map((day) => {
+              const dateStr = format(day.date, 'yyyy-MM-dd');
+              const dayEvents = events.filter((e) => e.eventDate === dateStr);
+
+              return (
+                <CalendarCell
+                  key={dateStr}
+                  day={day}
+                  onDayClick={handleDayClick}
+                >
+                  {dayEvents.map((event) => (
+                    <EventCard
+                      key={event.id}
+                      event={event}
+                      onEdit={handleEventEdit}
+                      onDelete={handleDeleteRequest}
+                    />
+                  ))}
+                </CalendarCell>
+              );
+            })}
           </div>
         </div>
       )}
+
+      {/* Create / Edit modal */}
+      <EventFormModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        onSubmit={handleFormSubmit}
+        mode={formMode}
+        isSubmitting={isSubmitting}
+        defaultValues={
+          formMode === 'edit' && selectedEvent
+            ? selectedEvent
+            : { eventDate: selectedDate }
+        }
+      />
+
+      {/* Delete confirmation */}
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="Delete event"
+        description="This event will be permanently removed. This action cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        loading={deleteMutation.isPending}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => {
+          setDeleteConfirmOpen(false);
+          setEventToDeleteId(null);
+        }}
+      />
     </div>
   );
 }

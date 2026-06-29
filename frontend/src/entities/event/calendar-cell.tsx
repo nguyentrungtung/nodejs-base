@@ -1,32 +1,28 @@
-// T020 — Single calendar day cell component
+// T020 / T026 — Single calendar day cell component
 
+import { ReactNode } from 'react';
 import { format } from 'date-fns';
 import { clsx } from 'clsx';
 import type { CalendarDay } from './calendar-grid';
-import type { EventSummary, EventColor } from './types';
-
-/** Tailwind background classes per color tag.
- *  Must be a static lookup — Tailwind purges dynamic class strings. */
-const COLOR_DOT_CLASS: Record<EventColor, string> = {
-  red: 'bg-red-400',
-  orange: 'bg-orange-400',
-  yellow: 'bg-yellow-400',
-  green: 'bg-green-400',
-  blue: 'bg-blue-400',
-  purple: 'bg-purple-400',
-  pink: 'bg-pink-400',
-  gray: 'bg-gray-400',
-};
 
 interface CalendarCellProps {
   day: CalendarDay;
-  events: EventSummary[];
+  /**
+   * Event chips rendered by the feature layer (e.g. <EventCard /> components).
+   * Keeping event rendering in the feature layer avoids importing feature
+   * components into the entity layer (FSD boundary compliance).
+   */
+  children?: ReactNode;
+  /**
+   * Called when the user clicks the empty area of the cell to create a new event.
+   * The date string (YYYY-MM-DD) is computed internally.
+   */
+  onDayClick?: (dateStr: string) => void;
 }
 
-export function CalendarCell({ day, events }: CalendarCellProps) {
+export function CalendarCell({ day, children, onDayClick }: CalendarCellProps) {
   const dayNumber = format(day.date, 'd');
-  const dotClass = (color: string) =>
-    COLOR_DOT_CLASS[color as EventColor] ?? 'bg-gray-400';
+  const dateStr = format(day.date, 'yyyy-MM-dd');
 
   return (
     <div
@@ -34,7 +30,13 @@ export function CalendarCell({ day, events }: CalendarCellProps) {
         'min-h-[80px] border-r border-b border-border p-1 flex flex-col',
         !day.isCurrentMonth && 'bg-muted/20',
         day.isToday && 'bg-primary/8 ring-1 ring-inset ring-primary',
+        onDayClick && 'cursor-pointer',
       )}
+      onClick={() => onDayClick?.(dateStr)}
+      role={onDayClick ? 'button' : undefined}
+      tabIndex={onDayClick ? 0 : undefined}
+      onKeyDown={(e) => e.key === 'Enter' && onDayClick?.(dateStr)}
+      aria-label={`${dateStr}${onDayClick ? ' — click to add event' : ''}`}
     >
       {/* Day number */}
       <span
@@ -50,20 +52,12 @@ export function CalendarCell({ day, events }: CalendarCellProps) {
         {dayNumber}
       </span>
 
-      {/* Event chips */}
-      <div className="flex flex-col gap-0.5 overflow-y-auto max-h-[56px]">
-        {events.map((event) => (
-          <div
-            key={event.id}
-            className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] leading-tight truncate bg-accent/50 hover:bg-accent cursor-default"
-            title={`${event.title}${event.timeOfDay ? ` · ${event.timeOfDay}` : ''}`}
-          >
-            <span
-              className={clsx('shrink-0 w-2 h-2 rounded-full', dotClass(event.colorTag))}
-            />
-            <span className="truncate">{event.title}</span>
-          </div>
-        ))}
+      {/* Event chips (provided by feature layer) */}
+      <div
+        className="flex flex-col gap-0.5 overflow-y-auto max-h-[56px]"
+        onClick={(e) => e.stopPropagation()} // prevent chip clicks from bubbling to day-click
+      >
+        {children}
       </div>
     </div>
   );
