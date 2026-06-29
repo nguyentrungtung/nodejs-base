@@ -129,6 +129,14 @@ export function createApp(): Express {
     'notificationRouter'
   );
 
+  // Event Calendar
+  safeRegister(
+    app,
+    '/api/v1/events',
+    './modules/event-calendar/event-calendar.routes',
+    'eventCalendarRouter'
+  );
+
   // ── Domain Event Listeners ─────────────────────────────────────
   // Wire up module-level listeners after all routes are registered.
   try {

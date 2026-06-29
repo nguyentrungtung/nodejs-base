@@ -1,1 +1,1 @@
-export { getUeventUcalendarById } from './event-calendar.service';
+// No public cross-module exports needed for v1
