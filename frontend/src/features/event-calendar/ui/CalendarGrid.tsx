@@ -1,10 +1,9 @@
 // T021 (plan.md) — Full calendar grid: header row + day cells with events
 
-import { useState } from 'react';
-import { getYear, getMonth, format } from 'date-fns';
+import { format } from 'date-fns';
 import { CalendarHeader } from './CalendarHeader';
 import { CalendarCell } from '@entities/event/calendar-cell';
-import { buildCalendarGrid, formatMonth, getMonthLabel } from '@entities/event/calendar-grid';
+import { useCalendar } from '../model/useCalendar';
 import { useEvents } from '@entities/event/use-events';
 import { LoadingSpinner } from '@shared/ui/loading-spinner';
 
@@ -16,38 +15,15 @@ interface CalendarGridProps {
 }
 
 export function CalendarGrid({ onSettings }: CalendarGridProps) {
-  const [currentYear, setCurrentYear] = useState<number>(() => getYear(new Date()));
-  const [currentMonth, setCurrentMonth] = useState<number>(() => getMonth(new Date()));
-
-  function handlePrev() {
-    if (currentMonth === 0) {
-      setCurrentMonth(11);
-      setCurrentYear((y) => y - 1);
-    } else {
-      setCurrentMonth((m) => m - 1);
-    }
-  }
-
-  function handleNext() {
-    if (currentMonth === 11) {
-      setCurrentMonth(0);
-      setCurrentYear((y) => y + 1);
-    } else {
-      setCurrentMonth((m) => m + 1);
-    }
-  }
-
-  const monthStr = formatMonth(currentYear, currentMonth);
+  const { monthStr, monthLabel, grid, prevMonth, nextMonth } = useCalendar();
   const { data: events = [], isLoading, isError } = useEvents(monthStr);
-  const grid = buildCalendarGrid(currentYear, currentMonth);
-  const label = getMonthLabel(currentYear, currentMonth);
 
   return (
     <div className="space-y-4">
       <CalendarHeader
-        label={label}
-        onPrev={handlePrev}
-        onNext={handleNext}
+        label={monthLabel}
+        onPrev={prevMonth}
+        onNext={nextMonth}
         onSettings={onSettings}
       />
 
