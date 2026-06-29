@@ -70,9 +70,8 @@ export async function getPendingNotifications(
 }
 
 export async function dismissNotification(id: string, userId: string): Promise<void> {
-  const pending = await repo.findPendingNotifications(userId);
-  const exists = pending.some((n) => n.id === id);
-  if (!exists) {
+  const notification = await repo.findNotificationByIdAndUserId(id, userId);
+  if (!notification) {
     throw new NotFoundException('Notification not found', {
       code: ErrorCode.NOTIFICATION_NOT_FOUND,
     });

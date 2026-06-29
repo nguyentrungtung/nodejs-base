@@ -1,4 +1,5 @@
 import { prisma } from '@common/db/prisma';
+import { EventNotificationStatus } from '@common/constants';
 import {
   CreateEventDto,
   EventDetail,
@@ -195,13 +196,13 @@ export async function upsertEventNotification(data: {
         triggerType: data.triggerType,
       },
     },
-    update: { triggeredAt: data.triggeredAt, status: 'pending' },
+    update: { triggeredAt: data.triggeredAt, status: EventNotificationStatus.PENDING },
     create: {
       userId: data.userId,
       eventId: data.eventId,
       triggerType: data.triggerType,
       triggeredAt: data.triggeredAt,
-      status: 'pending',
+      status: EventNotificationStatus.PENDING,
     },
   });
 }
@@ -212,7 +213,7 @@ export async function findPendingNotifications(
   userId: string,
 ): Promise<EventNotificationSummary[]> {
   const rows = await prisma.eventNotification.findMany({
-    where: { userId, status: 'pending' },
+    where: { userId, status: EventNotificationStatus.PENDING },
     include: {
       event: {
         select: {
@@ -241,11 +242,47 @@ export async function findPendingNotifications(
   }));
 }
 
-export async function dismissNotification(id: string, userId: string): Promise<void> {
-  await prisma.eventNotification.updateMany({
-    where: { id, userId },
-    data: { status: 'dismissed', dismissedAt: new Date() },
+export async function findNotificationByIdAndUserId(
+  id: string,
+  userId: string,
+): Promise<EventNotificationSummary | null> {
+  const row = await prisma.eventNotification.findFirst({
+    where: { id, userId, status: EventNotificationStatus.PENDING },
+    include: {
+      event: {
+        select: {
+          id: true,
+          title: true,
+          colorTag: true,
+          eventDate: true,
+          timeOfDay: true,
+        },
+      },
+    },
   });
+
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    triggerType: row.triggerType,
+    triggeredAt: row.triggeredAt,
+    event: {
+      id: row.event.id,
+      title: row.event.title,
+      colorTag: row.event.colorTag,
+      eventDate: toDateString(row.event.eventDate),
+      timeOfDay: row.event.timeOfDay ?? null,
+    },
+  };
+}
+
+export async function dismissNotification(id: string, userId: string): Promise<void> {
+  const result = await prisma.eventNotification.updateMany({
+    where: { id, userId, status: EventNotificationStatus.PENDING },
+    data: { status: EventNotificationStatus.DISMISSED, dismissedAt: new Date() },
+  });
+  if (result.count === 0) throw new Error('NOTIFICATION_NOT_FOUND');
 }
 
 export async function deletePendingForPastEvents(userId: string): Promise<void> {
@@ -255,7 +292,7 @@ export async function deletePendingForPastEvents(userId: string): Promise<void> 
   await prisma.eventNotification.deleteMany({
     where: {
       userId,
-      status: 'pending',
+      status: EventNotificationStatus.PENDING,
       event: {
         eventDate: { lt: today },
       },
