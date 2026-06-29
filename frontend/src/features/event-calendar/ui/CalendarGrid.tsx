@@ -116,8 +116,10 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
    * over.id   = YYYY-MM-DD date string (set by CalendarCell's useDroppable)
    */
   function handleDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
+    if (!over) return;
     const targetDate = over.id as string;
+    const draggedEvent = events.find(e => e.id === active.id);
+    if (!draggedEvent || draggedEvent.eventDate === targetDate) return;
     updateMutation.mutate(
       { id: active.id as string, dto: { eventDate: targetDate } },
       {
