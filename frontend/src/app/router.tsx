@@ -26,6 +26,7 @@ const AuditLogPage = lazy(() => import('@pages/AuditLogPage').then(m => ({ defau
 const MediaLibraryPage = lazy(() => import('@pages/MediaLibraryPage').then(m => ({ default: m.MediaLibraryPage })));
 const NotFoundPage = lazy(() => import('@pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 const OAuthCallbackPage = lazy(() => import('@pages/OAuthCallbackPage').then(m => ({ default: m.OAuthCallbackPage })));
+const CalendarPage = lazy(() => import('@pages/CalendarPage').then(m => ({ default: m.CalendarPage })));
 
 const MaintenancePage = lazy(() => import('@pages/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
 
@@ -99,6 +100,7 @@ export const router = createBrowserRouter([
           { path: '/settings/social-auth', element: <PageWrapper><SettingsSocialAuthPage /></PageWrapper> },
           { path: '/audit', element: <PageWrapper><AuditLogPage /></PageWrapper> },
           { path: '/media', element: <PageWrapper><MediaLibraryPage /></PageWrapper> },
+          { path: '/calendar', element: <PageWrapper><CalendarPage /></PageWrapper> },
         ],
       },
     ],

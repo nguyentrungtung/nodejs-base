@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, Shield, Settings, ScrollText, Images, ChevronDown, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Users, Shield, Settings, ScrollText, Images, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react';
 import { Can } from '@shared/ui/Can';
 import { useAuth } from '@shared/hooks/useAuth';
 import { usePublicSettings } from '@entities/settings/settings.api';
@@ -17,6 +17,7 @@ type NavItemType = {
 
 const navItems: NavItemType[] = [
   { path: '/', label: 'ui.sidebar.dashboard', icon: LayoutDashboard, permission: null },
+  { path: '/calendar', label: 'ui.sidebar.calendar', icon: CalendarDays, permission: 'event.view.me' },
   { path: '/media', label: 'ui.sidebar.media', icon: Images, permission: 'storage.list' },
   { 
     label: 'ui.sidebar.settings', 
