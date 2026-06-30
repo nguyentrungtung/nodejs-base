@@ -196,7 +196,7 @@ export async function upsertEventNotification(data: {
         triggerType: data.triggerType,
       },
     },
-    update: { triggeredAt: data.triggeredAt, status: EventNotificationStatus.PENDING },
+    update: { triggeredAt: data.triggeredAt },
     create: {
       userId: data.userId,
       eventId: data.eventId,

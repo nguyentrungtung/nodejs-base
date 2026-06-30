@@ -11,12 +11,15 @@ const QUEUE_NAME = 'event-calendar';
 const SCHEDULER_ID = 'event-notification-scanner';
 const CRON_PATTERN = '0 0 * * *'; // daily at midnight
 
+// Module-scoped so closeEventCalendarScheduler() can reach it
+let eventCalendarQueue: Queue | null = null;
+
 /**
  * Registers the event-calendar BullMQ queue, daily cron scheduler, and worker.
  * Safe to call on every app restart — `upsertJobScheduler` is idempotent.
  */
 export async function registerEventCalendarScheduler(): Promise<void> {
-  const queue = new Queue(QUEUE_NAME, {
+  eventCalendarQueue = new Queue(QUEUE_NAME, {
     connection: createBullMQConnection(),
     defaultJobOptions: {
       removeOnComplete: 50,
@@ -27,7 +30,7 @@ export async function registerEventCalendarScheduler(): Promise<void> {
   });
 
   // Upsert the repeatable job scheduler (idempotent — safe on every restart)
-  await queue.upsertJobScheduler(
+  await eventCalendarQueue.upsertJobScheduler(
     SCHEDULER_ID,
     { pattern: CRON_PATTERN },
     { name: 'process-event-notifications', data: {} },
@@ -44,4 +47,14 @@ export async function registerEventCalendarScheduler(): Promise<void> {
   });
 
   logger.info({ queue: QUEUE_NAME }, 'Event calendar notification worker registered');
+}
+
+/**
+ * Closes the BullMQ Queue connection. Call during graceful shutdown.
+ */
+export async function closeEventCalendarScheduler(): Promise<void> {
+  if (eventCalendarQueue) {
+    await eventCalendarQueue.close();
+    eventCalendarQueue = null;
+  }
 }

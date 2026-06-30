@@ -1,8 +1,7 @@
 // T022 / T037 — CalendarPage: shell that renders the notification banner + CalendarGrid
 
 import { Calendar } from 'lucide-react';
-import { CalendarGrid } from '@features/event-calendar';
-import { NotificationBanner } from '@features/event-calendar/ui/notification-banner';
+import { CalendarGrid, NotificationBanner } from '@features/event-calendar';
 
 export function CalendarPage() {
   return (

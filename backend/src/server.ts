@@ -14,6 +14,9 @@ async function bootstrap(): Promise<void> {
   const app = createApp();
   const server = http.createServer(app);
 
+  // Populated after BullMQ scheduler is registered; called on graceful shutdown
+  let schedulerCleanup: (() => Promise<void>) | null = null;
+
   // Register OAuth strategies from DB settings (with env var fallback)
   try {
     await registerOAuthStrategies();
@@ -50,8 +53,10 @@ async function bootstrap(): Promise<void> {
     }
 
     try {
-      const { registerEventCalendarScheduler } = await import('./jobs/scheduler');
+      const { registerEventCalendarScheduler, closeEventCalendarScheduler } = await import('./jobs/scheduler');
       await registerEventCalendarScheduler();
+      // Expose cleanup for graceful shutdown
+      schedulerCleanup = closeEventCalendarScheduler;
     } catch (err) {
       logger.warn({ err }, 'Could not register event calendar scheduler');
     }
@@ -76,6 +81,11 @@ async function bootstrap(): Promise<void> {
       try {
         await closeAllWorkers();
         logger.info('Workers closed');
+
+        if (schedulerCleanup) {
+          await schedulerCleanup();
+          logger.info('Event calendar scheduler queue closed');
+        }
 
         await prisma.$disconnect();
         logger.info('Database disconnected');
