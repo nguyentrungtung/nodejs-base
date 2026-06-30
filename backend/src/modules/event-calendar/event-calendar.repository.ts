@@ -47,8 +47,8 @@ export async function findByMonth(
   year: number,
   month: number,
 ): Promise<EventSummary[]> {
-  const from = new Date(year, month - 1, 1);
-  const to = new Date(year, month, 1); // exclusive upper bound
+  const from = new Date(Date.UTC(year, month - 1, 1));
+  const to = new Date(Date.UTC(year, month, 1)); // exclusive upper bound, UTC midnight
 
   const rows = await prisma.event.findMany({
     where: {
