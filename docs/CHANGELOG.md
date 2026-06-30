@@ -23,7 +23,7 @@ Personal event calendar with monthly grid view, month navigation, multi-event da
 - Notification settings modal with 3/5/10 day lead time selector and enabled toggle
 - Permission-gated sidebar nav link (`event.view.me`)
 
-**Tests**: 21 backend unit tests (service layer) + 18 frontend unit tests (calendar-grid utility) — all pass.
+**Tests**: 18 backend unit tests (service layer) + 18 frontend unit tests (calendar-grid utility) — all pass.
 
 ---
 

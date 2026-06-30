@@ -146,7 +146,8 @@ curl -X GET http://localhost:3000/api/v1/events/$EVENT_ID \
   -H "Authorization: Bearer $USER_B_TOKEN"
 ```
 
-**Expect**: `403 Forbidden` with `EVENT_ACCESS_DENIED` error code.
+**Expect**: `404 Not Found` with `EVENT_NOT_FOUND` error code.
+(Information-hiding pattern: a user cannot determine whether an event ID exists if it doesn't belong to them.)
 
 ---
 
