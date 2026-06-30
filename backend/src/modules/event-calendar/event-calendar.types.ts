@@ -1,5 +1,8 @@
 // Pure TypeScript domain types — no Prisma imports
 
+import { z } from 'zod';
+import { createEventSchema, updateEventSchema, updateNotificationSettingSchema } from './event-calendar.schema';
+
 export interface EventSummary {
   id: string;
   title: string;
@@ -14,15 +17,9 @@ export interface EventDetail extends EventSummary {
   updatedAt: Date;
 }
 
-export interface CreateEventDto {
-  title: string;
-  colorTag: string;
-  eventDate: string; // YYYY-MM-DD
-  timeOfDay?: string;
-  description?: string;
-}
+export type CreateEventDto = z.infer<typeof createEventSchema>;
 
-export type UpdateEventDto = Partial<CreateEventDto>;
+export type UpdateEventDto = z.infer<typeof updateEventSchema>;
 
 export interface EventNotificationSummary {
   id: string;
@@ -42,7 +39,4 @@ export interface EventNotificationSettingDto {
   isEnabled: boolean;
 }
 
-export interface UpdateNotificationSettingDto {
-  advanceDays: 3 | 5 | 10;
-  isEnabled: boolean;
-}
+export type UpdateNotificationSettingDto = z.infer<typeof updateNotificationSettingSchema>;
