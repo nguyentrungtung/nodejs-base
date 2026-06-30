@@ -109,8 +109,8 @@ export function EventFormModal({
       title: values.title,
       colorTag: values.colorTag,
       eventDate: values.eventDate,
-      timeOfDay: values.timeOfDay || null,
-      description: values.description || null,
+      timeOfDay: values.timeOfDay || undefined,
+      description: values.description || undefined,
     };
     onSubmit(dto);
   }

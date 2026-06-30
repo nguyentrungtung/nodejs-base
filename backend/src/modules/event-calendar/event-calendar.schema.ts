@@ -8,8 +8,8 @@ export const createEventSchema = z.object({
   timeOfDay: z
     .string()
     .regex(/^\d{2}:\d{2}$/, 'timeOfDay must be in HH:MM format')
-    .optional(),
-  description: z.string().max(500).optional(),
+    .nullish(),
+  description: z.string().max(500).nullish(),
 });
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
