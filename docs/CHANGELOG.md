@@ -2,7 +2,30 @@
 
 All notable changes to MyApp are documented in this file.
 
-## [Unreleased]
+## [Unreleased] — 2026-06-30
+
+### Added
+
+#### Event Calendar (feature `007-event-calendar`)
+
+Personal event calendar with monthly grid view, month navigation, multi-event days, color-tagged events, drag-and-drop rescheduling, day-of and advance (3/5/10 day) notifications, in-app notification banner, and notification settings modal.
+
+**Backend** (`GET/POST/PATCH/DELETE /api/v1/events`, `GET/PATCH /api/v1/events/notifications`, `GET/PUT /api/v1/events/notification-settings`):
+- 3 new Prisma models: `Event` (`tbl_events`), `EventNotificationSetting` (`tbl_event_notification_settings`), `EventNotification` (`tbl_event_notifications`)
+- 7 new permissions (`event.create`, `event.view.me`, `event.update.me`, `event.delete.me`, `event.notification.view`, `event.notification.dismiss`, `event.notification_settings.manage`) seeded and assigned to `USER` role
+- BullMQ daily cron job (`event-calendar.process-notifications`) scans upcoming events and creates/upserts pending notifications; auto-cleans stale notifications for past events
+
+**Frontend** (`/calendar` route):
+- Monthly grid with Sun–Sat week header, correct leap-year day counts, and today highlight
+- Full event CRUD with color swatches (8 colors: red/orange/yellow/green/blue/purple/pink/gray)
+- Drag-and-drop rescheduling via `@dnd-kit/core` (DndContext + useDraggable + useDroppable)
+- In-app notification banner showing pending day-of and advance notifications; dismiss per notification
+- Notification settings modal with 3/5/10 day lead time selector and enabled toggle
+- Permission-gated sidebar nav link (`event.view.me`)
+
+**Tests**: 21 backend unit tests (service layer) + 18 frontend unit tests (calendar-grid utility) — all pass.
+
+---
 
 ### Added — Social OAuth Login (Phase 11)
 
