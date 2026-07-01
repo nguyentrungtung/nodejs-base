@@ -394,3 +394,63 @@ model EventNotification {
   @@index([eventId])
   @@map("tbl_event_notifications")
 }
+
+// ─── Email Template Manager ───────────────────────────────────────────────────
+
+model EmailTemplateCategory {
+  id          String          @id @default(uuid())
+  name        String          @unique @db.VarChar(100)
+  slug        String          @unique @db.VarChar(100)
+  description String?
+  isSystem    Boolean         @default(false) @map("is_system")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  templates   EmailTemplate[]
+
+  @@index([slug])
+  @@map("tbl_email_template_categories")
+}
+
+model EmailTemplate {
+  id         String                @id @default(uuid())
+  name       String                @unique @db.VarChar(200)
+  slug       String                @unique @db.VarChar(200)
+  categoryId String                @map("category_id")
+  subject    String                @db.VarChar(500)
+  bodyHtml   String                @map("body_html") @db.Text
+  layoutType String                @default("container") @map("layout_type") @db.VarChar(20)
+  isActive   Boolean               @default(true) @map("is_active")
+  createdBy  String?               @map("created_by")
+  updatedBy  String?               @map("updated_by")
+  deletedAt  DateTime?             @map("deleted_at") @db.Timestamptz
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+
+  category   EmailTemplateCategory @relation(fields: [categoryId], references: [id])
+  params     EmailTemplateParam[]
+
+  @@index([slug])
+  @@index([categoryId])
+  @@index([isActive])
+  @@index([deletedAt])
+  @@map("tbl_email_templates")
+}
+
+model EmailTemplateParam {
+  id           String        @id @default(uuid())
+  templateId   String        @map("template_id")
+  paramKey     String        @map("param_key") @db.VarChar(100)
+  label        String        @db.VarChar(200)
+  description  String?       @db.Text
+  exampleValue String?       @map("example_value") @db.VarChar(500)
+  sortOrder    Int           @default(0) @map("sort_order")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  template     EmailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, paramKey])
+  @@index([templateId])
+  @@map("tbl_email_template_params")
+}

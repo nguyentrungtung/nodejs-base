@@ -2,9 +2,29 @@
 
 All notable changes to MyApp are documented in this file.
 
-## [Unreleased] — 2026-06-30
+## [Unreleased] — 2026-07-01
 
 ### Added
+
+#### Email Template Manager (feature `008-email-template-manager`)
+
+Modular email template management system with category organisation, dynamic params, and HTML preview.
+
+**Backend** (`GET/POST/PUT/DELETE /api/v1/email-templates`, `GET/POST/PUT/DELETE /api/v1/email-template-categories`, `POST /api/v1/email-templates/:id/preview`, `PATCH /api/v1/email-templates/:id/toggle-active`):
+- 3 new Prisma models: `EmailTemplateCategory` (`tbl_email_template_categories`), `EmailTemplate` (`tbl_email_templates`), `EmailTemplateParam` (`tbl_email_template_params`)
+- 4 system categories seeded: system, marketing, notification, transactional
+- 5 new permissions (`email-template.create/read/update/delete/manage`) assigned to `SUPER_ADMIN`
+- Auto-detects `{{param_name}}` placeholders from subject + body; syncs param metadata on every save
+- Custom `sanitizeHtml()` strips `<script>`, `<iframe>`, `on*` handlers, and `javascript:` hrefs
+- Soft delete with `deletedAt`; domain events emitted via mitt for created/updated/deleted
+
+**Frontend** (`/email-templates`, `/email-templates/new`, `/email-templates/:id/edit`, `/email-template-categories` routes):
+- Category list page with create/edit/delete (system categories protected from deletion)
+- Template list with search, category filter, active/inactive filter, and paginated table
+- Create/edit form with plain HTML textarea (TipTap enhancement deferred to Phase 4)
+- Preview panel with client-side `{{param}}` substitution, responsive viewport toggle (375/768/1280px), missing-param warnings, and sandboxed `<iframe srcdoc>` rendering
+- Layout selector: "Container (600px)" vs "Full Width"
+- Sidebar nav links guarded by `email-template.read` permission
 
 #### Event Calendar (feature `007-event-calendar`)
 

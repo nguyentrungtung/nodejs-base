@@ -27,6 +27,9 @@ const MediaLibraryPage = lazy(() => import('@pages/MediaLibraryPage').then(m => 
 const NotFoundPage = lazy(() => import('@pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 const OAuthCallbackPage = lazy(() => import('@pages/OAuthCallbackPage').then(m => ({ default: m.OAuthCallbackPage })));
 const CalendarPage = lazy(() => import('@pages/CalendarPage').then(m => ({ default: m.CalendarPage })));
+const EmailTemplateListPage = lazy(() => import('@pages/EmailTemplateListPage').then(m => ({ default: m.EmailTemplateListPage })));
+const EmailTemplateCategoryListPage = lazy(() => import('@pages/EmailTemplateCategoryListPage').then(m => ({ default: m.EmailTemplateCategoryListPage })));
+const EmailTemplateFormPage = lazy(() => import('@pages/EmailTemplateFormPage').then(m => ({ default: m.EmailTemplateFormPage })));
 
 const MaintenancePage = lazy(() => import('@pages/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
 
@@ -101,6 +104,10 @@ export const router = createBrowserRouter([
           { path: '/audit', element: <PageWrapper><AuditLogPage /></PageWrapper> },
           { path: '/media', element: <PageWrapper><MediaLibraryPage /></PageWrapper> },
           { path: '/calendar', element: <PageWrapper><CalendarPage /></PageWrapper> },
+          { path: '/email-templates', element: <PageWrapper><EmailTemplateListPage /></PageWrapper> },
+          { path: '/email-templates/new', element: <PageWrapper><EmailTemplateFormPage /></PageWrapper> },
+          { path: '/email-templates/:id/edit', element: <PageWrapper><EmailTemplateFormPage /></PageWrapper> },
+          { path: '/email-template-categories', element: <PageWrapper><EmailTemplateCategoryListPage /></PageWrapper> },
         ],
       },
     ],

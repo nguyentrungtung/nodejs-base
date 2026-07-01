@@ -137,6 +137,20 @@ export function createApp(): Express {
     'eventCalendarRouter'
   );
 
+  // Email Template Manager
+  safeRegister(
+    app,
+    '/api/v1/email-template-categories',
+    './modules/email-template-category/email-template-category.routes',
+    'emailTemplateCategoryRouter'
+  );
+  safeRegister(
+    app,
+    '/api/v1/email-templates',
+    './modules/email-template/email-template.routes',
+    'emailTemplateRouter'
+  );
+
   // ── Domain Event Listeners ─────────────────────────────────────
   // Wire up module-level listeners after all routes are registered.
   try {

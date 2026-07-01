@@ -38,8 +38,9 @@ export async function listSettings(group?: string) {
 }
 
 export async function updateSetting(key: string, dto: UpdateSettingDto, actorId?: string) {
-  // Skip update if a masked key receives an empty string (frontend sends '' when no new value entered)
-  if (MASKED_SETTING_KEYS.has(key) && dto.value === '') {
+  // Skip update if a masked key receives the placeholder sentinel ('***' or '')
+  // The frontend displays masked secrets as '***' and sends that back unchanged.
+  if (MASKED_SETTING_KEYS.has(key) && (dto.value === '' || dto.value === '***')) {
     return getSetting(key);
   }
 
@@ -52,6 +53,8 @@ export async function updateSetting(key: string, dto: UpdateSettingDto, actorId?
   }
 
   const existing = await settingsRepo.findByKey(key);
+  if (!existing) throw new NotFoundException(`Setting '${key}' not found`);
+
   const result = await settingsRepo.upsert(key, dto.value, actorId);
 
   if (key.startsWith('storage.')) invalidateStorageAdapterCache();

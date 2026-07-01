@@ -14,14 +14,13 @@ interface CalendarCellProps {
    * components into the entity layer (FSD boundary compliance).
    */
   children?: ReactNode;
-  /**
-   * Called when the user clicks the empty area of the cell to create a new event.
-   * The date string (YYYY-MM-DD) is computed internally.
-   */
+  /** Called when the user clicks the cell to select this day. */
   onDayClick?: (dateStr: string) => void;
+  /** Whether this cell is the currently selected day (drives ring highlight). */
+  isSelected?: boolean;
 }
 
-export function CalendarCell({ day, children, onDayClick }: CalendarCellProps) {
+export function CalendarCell({ day, children, onDayClick, isSelected }: CalendarCellProps) {
   const dayNumber = format(day.date, 'd');
   const dateStr = format(day.date, 'yyyy-MM-dd');
 
@@ -33,16 +32,18 @@ export function CalendarCell({ day, children, onDayClick }: CalendarCellProps) {
       ref={setNodeRef}
       className={clsx(
         'min-h-[80px] border-r border-b border-border p-1 flex flex-col transition-colors',
-        !day.isCurrentMonth && 'bg-muted/20',
-        day.isToday && 'bg-primary/8 ring-1 ring-inset ring-primary',
+        !day.isCurrentMonth && 'bg-muted/60',
+        day.isToday && 'bg-primary/8',
+        isSelected && 'bg-primary/10 ring-2 ring-inset ring-primary',
+        !isSelected && day.isToday && 'ring-1 ring-inset ring-primary',
         onDayClick && 'cursor-pointer',
-        isOver && 'bg-primary/15 ring-2 ring-inset ring-primary',
+        isOver && 'bg-primary/20 ring-2 ring-inset ring-primary',
       )}
       onClick={() => onDayClick?.(dateStr)}
       role={onDayClick ? 'button' : undefined}
       tabIndex={onDayClick ? 0 : undefined}
       onKeyDown={(e) => e.key === 'Enter' && onDayClick?.(dateStr)}
-      aria-label={`${dateStr}${onDayClick ? ' — click to add event' : ''}`}
+      aria-label={`${dateStr}${onDayClick ? ' — click to select day' : ''}`}
     >
       {/* Day number */}
       <span
@@ -51,7 +52,7 @@ export function CalendarCell({ day, children, onDayClick }: CalendarCellProps) {
           day.isToday
             ? 'w-5 h-5 flex items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px]'
             : !day.isCurrentMonth
-              ? 'text-muted-foreground'
+              ? 'text-muted-foreground/50'
               : 'text-foreground',
         )}
       >

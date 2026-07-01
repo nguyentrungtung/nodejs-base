@@ -6,6 +6,7 @@ import { seed04AdminUser } from './seeds/04_admin-user';
 import { seed05Settings } from './seeds/05_settings';
 import { seed06SampleData } from './seeds/06_sample-data';
 import { seed07EventCalendar } from './seeds/07_event_calendar';
+import { seed08EmailTemplateCategories } from './seeds/08_email_template_categories';
 
 const prisma = new PrismaClient();
 
@@ -17,6 +18,7 @@ async function main() {
   await seed05Settings();
   await seed06SampleData();
   await seed07EventCalendar();
+  await seed08EmailTemplateCategories();
   console.log('Database seeded successfully.');
 }
 

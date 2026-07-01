@@ -16,4 +16,7 @@ export interface DomainEvents {
   'password.reset': { userId: string; email: string };
   'email.verified': { userId: string; email: string };
   'user.oauth_registered': { userId: string; email: string; firstName: string; provider: 'google' | 'facebook' };
+  'email-template.created': { templateId: string; slug: string };
+  'email-template.updated': { templateId: string; slug: string };
+  'email-template.deleted': { templateId: string; slug: string };
 }

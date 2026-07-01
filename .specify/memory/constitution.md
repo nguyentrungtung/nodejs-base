@@ -60,13 +60,48 @@ src/
   1. **`index.ts` public export** — khi cần kết quả đồng bộ (query data). Module B chỉ export function/type cần thiết ra `index.ts`; module A import từ đó. Không bao giờ import sâu vào nội bộ (`../user/user.repository`).
   2. **Domain Event** — khi không cần kết quả (side effects). Module A emit event qua `DomainEventBus`; module B đăng ký listener.
   - Không có cách thứ 3. Không import `*Repository`, `prisma`, hay internal helper của module khác.
-- **Module barrel**: mỗi module có `index.ts` export **chỉ** public API:
+
+- **Module barrel** (`index.ts`) — quy tắc export:
   ```ts
-  // modules/user/index.ts
+  // modules/user/index.ts ✅ ĐÚNG
   export type { UserSummary } from './user.types';
   export { getUserById, checkEmailExists } from './user.service';
   // KHÔNG export: UserRepository, internal helpers, Prisma types
+
+  // modules/settings/index.ts ✅ ĐÚNG
+  export { getSetting, getPublicSettings } from './settings.service';
+  // KHÔNG export: findByKey từ repository — đó là internal detail
   ```
+
+  **Quy tắc vàng cho index.ts**: chỉ expose **service-layer functions**. KHÔNG bao giờ re-export function từ `.repository.ts` ra barrel — làm vậy cho phép module khác bypass service layer.
+
+- **Forbidden import patterns — blocker trong code review** (AI PHẢI từ chối những pattern này):
+
+  ```ts
+  // ❌ BANNED: import thẳng vào repository của module khác
+  import { findByKey } from '../settings/settings.repository';
+  import { findById } from '../user/user.repository';
+
+  // ❌ BANNED: import thẳng vào service file của module khác (bỏ qua barrel)
+  import { mailService } from '../mail/mail.service';
+  import { authService } from '../auth/auth.service';
+
+  // ❌ BANNED: import Prisma client trong service (chỉ repository mới được)
+  import { prisma } from '@common/db/prisma'; // chỉ hợp lệ trong *.repository.ts
+
+  // ✅ ĐÚNG: import qua barrel của module
+  import { getUserById } from '../user';           // đọc user/index.ts
+  import { getSetting } from '../settings';        // đọc settings/index.ts
+  import { MAIL_QUEUE } from '../mail';            // constant từ mail/index.ts
+
+  // ✅ ĐÚNG: lazy require để tránh circular dependency (acceptable exception)
+  const { auditLog } = require('../audit/index'); // vẫn qua index.ts, chỉ lazy
+  ```
+
+- **Circular dependency** — khi 2 module cần nhau (ví dụ auth → user, user → auth):
+  - Dùng **lazy require** (`require()` bên trong function, không ở top-level import).
+  - Hoặc tách phần dùng chung vào `common/` để cả 2 module import từ đó.
+  - KHÔNG dùng barrel re-export chéo để giải quyết circular.
 - **Types location rule**: Domain-specific types (`Order`, `LeaveRequest`, `OrderStatus`) MUST stay inside their module's `[module].types.ts`. Only infrastructure/cross-cutting types (`PaginationQuery`, `ApiResponse`, Express `Request` extensions) belong in `src/common/types/`. If AI is unsure, default to module-level — it can always be moved later.
 
 ### P3 — Layered Architecture inside each module
@@ -208,16 +243,117 @@ import './notification.listeners'; // side-effect import để register listener
 
 ---
 
-#### Khi nào dùng cái nào?
+#### Cơ chế 3 — Job Queue (async, retry-able)
 
-| Tình huống | Cơ chế |
-|---|---|
-| Order cần kiểm tra user có tồn tại không | `index.ts` import |
-| Order tạo xong → gửi email, thông báo, ghi audit | Domain Event |
-| Module A cần giá trị trả về để validate/tính toán | `index.ts` import |
-| 1 action kích hoạt nhiều module khác | Domain Event (tránh import nhiều module) |
+Dùng khi side effect có thể **fail và cần retry**, hoặc tốn thời gian (email, file processing, export). Xem P29 để biết toàn bộ quy tắc queue.
 
-> **Mở rộng về sau**: thay `mitt-event-bus.ts` bằng `kafka-event-bus.ts` implements cùng `DomainEventBus` interface — business code không đổi gì.
+```ts
+// auth.listeners.ts
+eventBus.on('email.verified', async ({ email }) => {
+  // Gửi email qua queue — nếu SMTP down sẽ retry tự động
+  await jobDispatcher.enqueue(MAIL_QUEUE, 'send-welcome-email', { to: email });
+});
+```
+
+---
+
+#### Decision Tree — Chọn cơ chế đúng
+
+```
+Module A cần giao tiếp với Module B
+          │
+          ▼
+A cần KẾT QUẢ từ B để tiếp tục xử lý?
+          │
+    ┌─────┴─────┐
+   CÓ          KHÔNG
+    │              │
+    ▼              ▼
+index.ts       B có thể FAIL / cần RETRY?
+import         (email, HTTP call, file processing)
+                   │
+             ┌─────┴─────┐
+            CÓ          KHÔNG
+             │              │
+             ▼              ▼
+           Queue         Event Bus
+         (BullMQ)          (mitt)
+```
+
+**Bảng quyết định nhanh**:
+
+| Tình huống | Cơ chế | Lý do |
+|---|---|---|
+| Auth cần kiểm tra email user tồn tại | `index.ts` import | Cần kết quả (true/false) để tiếp tục login |
+| Auth cần đọc OAuth credentials từ Settings | `index.ts` import | Cần giá trị ngay để cấu hình passport |
+| Order tạo xong → ghi audit log | Event Bus (`emit`) | Fire-and-forget, fail cũng không sao |
+| User đăng ký → gửi email xác nhận | Queue (BullMQ) | Phải đến tay user, retry nếu SMTP lỗi |
+| 1 action kích hoạt nhiều module khác | Event Bus | Tránh import nhiều module, loose coupling |
+| Notification → gửi email thật | Queue | External call, có thể timeout/fail |
+| Login thành công → cập nhật last_login_at | `index.ts` import | Cùng transaction context, cần đồng bộ |
+
+---
+
+#### Anti-patterns — AI phải từ chối
+
+```ts
+// ❌ Event Bus cho work cần retry
+eventBus.on('user.registered', async ({ email }) => {
+  await sendEmail(email); // nếu SMTP down → event mất, không retry
+});
+// ✅ Đúng: dùng queue
+await jobDispatcher.enqueue(MAIL_QUEUE, 'send-welcome-email', { to: email });
+
+// ❌ Queue cho lookup đơn giản
+await jobDispatcher.enqueue('user-queue', 'get-user', { userId }); // overkill
+// ✅ Đúng: direct import
+const user = await getUserById(userId);
+
+// ❌ Emit event BÊN TRONG Prisma $transaction
+await prisma.$transaction(async (tx) => {
+  const order = await tx.order.create({ data });
+  eventBus.emit('OrderCreated', { orderId: order.id }); // NGUY HIỂM — emit trước khi commit
+});
+// ✅ Đúng: emit SAU khi transaction hoàn thành
+const order = await prisma.order.create({ data });
+eventBus.emit('OrderCreated', { orderId: order.id }); // transaction đã commit
+```
+
+---
+
+#### Settings module — trường hợp đặc biệt
+
+Nhiều module cần đọc dynamic config (SMTP, OAuth credentials, feature flags). Quy tắc:
+
+```ts
+// ✅ ĐÚNG — import qua barrel của settings module
+import { getSetting } from '../settings'; // settings/index.ts → settings.service.ts
+
+// ❌ SAI — bypass service, vào thẳng repository
+import { findByKey } from '../settings/settings.repository';
+
+// ❌ SAI — settings/index.ts tự export findByKey từ repo (anti-pattern nếu làm vậy)
+// settings/index.ts KHÔNG ĐƯỢC: export { findByKey } from './settings.repository';
+```
+
+Settings service đọc từ Redis cache trước, fallback về DB — logic này phải nằm trong service, không để mỗi module tự implement.
+
+---
+
+#### Thêm event mới vào hệ thống
+
+1. Khai báo trong `common/events/domain-events.ts`:
+   ```ts
+   export interface DomainEvents {
+     // ... existing events
+     'order.created': { orderId: string; userId: string; amount: number };
+   }
+   ```
+2. Emit trong service sau khi DB operation hoàn thành.
+3. Đăng ký listener trong `[module].listeners.ts` của module nhận.
+4. Register listener khi app boot (trong `app.ts` hoặc module index.ts).
+
+> **Mở rộng về sau**: thay `mitt-event-bus.ts` bằng `kafka-event-bus.ts` implements cùng `DomainEventBus` interface — business code không đổi gì. Queue adapter tương tự: `QUEUE_DRIVER=bullmq|memory|rabbitmq`.
 
 ### P8 — Design Patterns Catalog
 | Pattern         | Where applied                                                       |
@@ -352,6 +488,19 @@ No magic strings/numbers in business logic. Any literal used in 2+ places → co
 - Forms: React Hook Form + Zod.
 - **Shared validation schemas**: If using monorepo with npm workspaces, create a `packages/shared-schemas/` package containing Zod schemas shared between FE and BE (auth, user profile, common enums). If NOT using monorepo, frontend must replicate the exact constraints of backend Zod schemas — any drift is a bug. Agent must verify FE validation matches BE schema whenever a schema changes.
 - Tailwind: use `cn()` helper for conditional classes. Design tokens in `tailwind.config.ts`.
+
+#### P16.1 — i18n (Mandatory — Frontend)
+Every user-facing string rendered in the frontend **MUST** be externalized as an i18n key. Hardcoded display text in components is a **blocker**.
+
+**Rules:**
+- Every component that renders user-visible text MUST call `const { t } = useTranslation()` and use `t('key.path')`.
+- Translation keys live in backend locale files: `backend/src/locales/{en,vi,fr}.json`. The backend serves them at `GET /api/v1/i18n/:lang.json`; the frontend loads them on bootstrap.
+- New keys MUST be added to **all** supported locale files at once (currently `en.json`, `vi.json`, `fr.json`). Missing even one locale file = **blocker**.
+- Key naming convention: `ui.[module].[context].[element]` — e.g., `ui.emailTemplates.form.nameLabel`, `ui.sidebar.dashboard`.
+- **Forbidden**: `<Button>Save</Button>`, `<h1>Users</h1>`. **Required**: `<Button>{t('ui.common.save')}</Button>`.
+- Pluralization and interpolation use `react-i18next` built-ins: `t('ui.pagination.pageOf', { page, total })`.
+- Sidebar labels, breadcrumb labels, page titles, table headers, button text, error messages, dialog titles — ALL must use translation keys.
+
 - Component structure:
 ```
 features/order-create/
@@ -1413,8 +1562,107 @@ Xem file `.specify/skills/docker-compose.md` để lấy template docker-compose
 
 ---
 
+### P32 — Module Boundary Enforcement (AI Code Review Checklist)
+
+Đây là danh sách **bắt buộc kiểm tra** trong mọi code review. AI agent PHẢI flag tất cả violations dưới đây là **blocker** — không merge cho đến khi fix.
+
+#### 32.1 — Import violations (tự động kiểm tra bằng grep)
+
+```bash
+# Phát hiện deep import vào module khác (chạy trong CI)
+grep -rn "from '\.\./[a-z-]*/[a-z-]*\.(repository|service|jobs)'" src/modules/
+# Kết quả khác rỗng = có violation
+```
+
+| Pattern bị cấm | Tại sao sai | Cách sửa |
+|---|---|---|
+| `from '../user/user.repository'` | Bypass service layer | `from '../user'` (barrel) |
+| `from '../settings/settings.repository'` | Bypass caching + service logic | `from '../settings'` hoặc eventBus |
+| `from '../mail/mail.service'` | Bypass barrel | `from '../mail'` |
+| `from '../auth/auth.service'` trong module khác | Circular coupling tiềm ẩn | Tách logic vào `common/` hoặc dùng event |
+| `import { prisma }` trong `*.service.ts` | Service không được dùng Prisma trực tiếp | Chuyển logic xuống `*.repository.ts` |
+
+#### 32.2 — Barrel (`index.ts`) violations
+
+| Pattern bị cấm | Tại sao sai | Cách sửa |
+|---|---|---|
+| `export { findByKey } from './settings.repository'` trong index.ts | Expose nội tạng repository | Bọc trong service function rồi mới export |
+| `export * from './user.repository'` | Expose toàn bộ internal | Chỉ export những gì module khác thực sự cần |
+| `export { prisma }` từ module | prisma là infrastructure, không phải domain | prisma chỉ expose từ `common/db/` |
+
+#### 32.3 — Event Bus violations
+
+| Pattern bị cấm | Tại sao sai | Cách sửa |
+|---|---|---|
+| `eventBus.emit(...)` bên trong `prisma.$transaction()` | Event chạy trước khi transaction commit | Emit sau `await` của transaction |
+| `eventBus.on(...)` gọi external service trực tiếp (SMTP, HTTP) | Không retry khi fail | Dùng `jobDispatcher.enqueue()` thay vì gọi thẳng |
+| Event name không có trong `DomainEvents` interface | Mất type safety | Khai báo vào `domain-events.ts` trước |
+| Event payload chứa full object thay vì ID | Stale data khi event delay | Chỉ pass IDs, handler tự query fresh data |
+
+#### 32.4 — Khi nào module được phép gọi module khác trực tiếp
+
+Chỉ trong các trường hợp sau mới được dùng direct import qua barrel:
+
+1. **Cần kết quả đồng bộ** để validate/tính toán trong cùng request cycle.
+2. **Đọc config/settings** — nhưng PHẢI qua `settings.service`, không qua `settings.repository`.
+3. **Shared constants** (không phải logic) — ví dụ `MAIL_QUEUE` constant từ `mail/index.ts`.
+
+Mọi trường hợp khác: dùng Event Bus hoặc Queue.
+
+#### 32.5 — Service layer purity
+
+Service file (`*.service.ts`) PHẢI:
+- Chỉ import từ: `*.repository.ts` của chính module, `common/`, barrel (`index.ts`) của module khác.
+- KHÔNG import: Prisma client, Express, Redis trực tiếp.
+- KHÔNG throw HTTP-specific errors (dùng typed exceptions từ `common/exception/`).
+
+```ts
+// ✅ Service thuần
+import { userRepo } from './user.repository';       // own repo
+import { eventBus } from '@common/events';           // infrastructure singleton
+import { getUserById } from '../order';              // barrel of another module
+import { NotFoundException } from '@common/exception'; // typed exception
+
+// ❌ Service bị ô nhiễm
+import { prisma } from '@common/db/prisma';          // chỉ dành cho repository
+import { Response } from 'express';                  // HTTP concern → controller
+import { redis } from '@common/cache/redis';         // infrastructure → repository hoặc adapter
+```
+
+---
+
+### P33 — Breadcrumb Navigation (Mandatory — Frontend)
+
+All admin pages that belong to a **nested route hierarchy** MUST display a breadcrumb bar for contextual navigation. A "Back" button alone is not sufficient — it fails to show the user where they are in the hierarchy.
+
+**Scope**: Any page with a URL deeper than one level (e.g., `/email-templates/:id/edit`, `/email-template-categories`).
+
+**Rules:**
+- Use the shared `BreadcrumbNav` component at `frontend/src/shared/ui/BreadcrumbNav.tsx`.
+  ```tsx
+  // Props: items?: { label: string; href?: string }[]
+  // Automatically prepends Home → "/" as the first crumb.
+  // The last item is rendered as active (non-clickable).
+  <BreadcrumbNav items={[
+    { label: t('ui.emailTemplates.breadcrumb.list'), href: '/email-templates' },
+    { label: t('ui.emailTemplates.breadcrumb.editTemplate') },
+  ]} />
+  ```
+- Breadcrumb replaces the standalone "Back" button on detail/form pages. A "Back" button inside the breadcrumb trail is redundant and forbidden.
+- Breadcrumb labels MUST be i18n keys (P16.1). Do not hardcode label strings.
+- Place the breadcrumb **above** the page title, as the topmost element in the page container.
+- Top-level module pages (e.g., `/email-templates`) show a breadcrumb terminating at themselves: `Home > Email Templates`.
+- Form/detail pages show the parent list as a clickable crumb: `Home > Email Templates > Edit Template`.
+- The `BreadcrumbNav` component prepends "Home" automatically; only pass the crumbs after Home in `items`.
+
+**Where to add breadcrumb keys**: Add `ui.[module].breadcrumb.*` keys to all locale files alongside each module's other i18n keys.
+
+---
+
 ## 6. Constitution Amendment Log
 
 | Version | Date       | Change summary                | Author |
 |---------|------------|-------------------------------|--------|
 | 1.0     | YYYY-MM-DD | Initial constitution created  | [name] |
+| 1.1     | 2026-06-30 | P2: strengthen module boundary — forbidden import patterns, barrel export rules, circular dep strategy. P7: add decision tree (index.ts vs event bus vs queue), anti-patterns, settings special case, how to add new events. P32 new: Module Boundary Enforcement checklist with grep command, 5 violation categories, service layer purity rules. | Tung |
+| 1.2     | 2026-07-01 | P16.1 new: Frontend i18n mandate — all user-facing strings MUST use `useTranslation()`/`t()`, hardcoded display text is a blocker, all 3 locale files must be updated simultaneously. P33 new: Breadcrumb Navigation — all nested-route admin pages must use `BreadcrumbNav`, breadcrumb replaces standalone Back buttons, labels must be i18n keys. | Tung |

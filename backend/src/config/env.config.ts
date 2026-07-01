@@ -20,18 +20,18 @@ const envSchema = z.object({
   JWT_ACCESS_TOKEN_EXPIRY: z.string().default('15m'),
   JWT_REFRESH_TOKEN_EXPIRY: z.string().default('7d'),
 
-  // Storage
-  STORAGE_PROVIDER: z.enum(['local', 's3', 'gcs']).default('local'),
+  // Storage — general
+  STORAGE_PROVIDER: z.enum(['local', 's3', 'minio', 'gcs']).default('local'),
   UPLOAD_DIR: z.string().default('./uploads'),
   MAX_FILE_SIZE_MB: z.string().default('10').transform(Number),
   BASE_URL: z.string().default('http://localhost:3000'),
-  // S3 / MinIO
-  STORAGE_ENDPOINT: z.string().optional(),       // MinIO: 'http://localhost:9000'
-  STORAGE_BUCKET: z.string().default(''),        // bucket name
-  STORAGE_ACCESS_KEY: z.string().optional(),     // access key (MinIO or non-default AWS)
-  STORAGE_SECRET_KEY: z.string().optional(),     // secret key
-  // Folder hierarchy
-  FOLDER_MAX_DEPTH: z.string().default('10').transform(Number), // Maximum folder nesting depth
+  FOLDER_MAX_DEPTH: z.string().default('10').transform(Number),
+  // Storage — S3 / MinIO (required when STORAGE_PROVIDER=s3 or minio)
+  STORAGE_REGION: z.string().default('us-east-1'),
+  STORAGE_ENDPOINT: z.string().optional(),
+  STORAGE_BUCKET: z.string().default(''),
+  STORAGE_ACCESS_KEY: z.string().optional(),
+  STORAGE_SECRET_KEY: z.string().optional(),
 
   // CORS
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
@@ -92,11 +92,12 @@ export const config = {
     uploadDir: parsed.data.UPLOAD_DIR,
     maxFileSizeMb: parsed.data.MAX_FILE_SIZE_MB,
     baseUrl: parsed.data.BASE_URL,
+    folderMaxDepth: parsed.data.FOLDER_MAX_DEPTH,
+    region: parsed.data.STORAGE_REGION,
     endpoint: parsed.data.STORAGE_ENDPOINT,
     bucket: parsed.data.STORAGE_BUCKET,
     accessKey: parsed.data.STORAGE_ACCESS_KEY,
     secretKey: parsed.data.STORAGE_SECRET_KEY,
-    folderMaxDepth: parsed.data.FOLDER_MAX_DEPTH,
   },
 
   cors: {

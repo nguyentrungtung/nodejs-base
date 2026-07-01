@@ -1,23 +1,28 @@
 // T021 / T026 / T030 / T039 — Full calendar grid: header + event CRUD + drag-and-drop + settings modal
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { CalendarHeader } from './CalendarHeader';
 import { EventCard } from './EventCard';
 import { EventFormModal } from './EventFormModal';
 import { NotificationSettingsModal } from './notification-settings-modal';
 import { CalendarDndProvider } from './calendar-dnd-provider';
+import { DayEventPanel } from './DayEventPanel';
 import { CalendarCell } from '@entities/event/calendar-cell';
 import { useCalendar } from '../model/useCalendar';
-import { useEvents } from '@entities/event/use-events';
+import { useEvents, EVENTS_QUERY_KEY } from '@entities/event/use-events';
 import { useEventMutations } from '../model/use-event-mutations';
 import { ConfirmDialog } from '@shared/ui/ConfirmDialog';
 import { LoadingSpinner } from '@shared/ui/loading-spinner';
 import type { EventSummary, CreateEventDto } from '@entities/event/types';
 
 const WEEK_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+/** Max event chips shown per cell; extras are indicated with "+N more". */
+const MAX_CELL_EVENTS = 2;
 
 interface CalendarGridProps {
   /** Optional external callback to open notification settings (kept for API compatibility) */
@@ -27,9 +32,23 @@ interface CalendarGridProps {
 export function CalendarGrid({ onSettings }: CalendarGridProps) {
   // ── Notification settings modal state (T039) ───────────────────────────────
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const queryClient = useQueryClient();
   const { monthStr, monthLabel, grid, prevMonth, nextMonth } = useCalendar();
   const { data: events = [], isLoading, isError } = useEvents(monthStr);
   const { createMutation, updateMutation, deleteMutation } = useEventMutations(monthStr);
+
+  // ── Selected day for the right panel ──────────────────────────────────────
+  const [selectedDay, setSelectedDay] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
+
+  // Reset selected day when user navigates to a different month
+  useEffect(() => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    if (today.startsWith(monthStr)) {
+      setSelectedDay(today);
+    } else {
+      setSelectedDay(`${monthStr}-01`);
+    }
+  }, [monthStr]);
 
   // ── Modal state ────────────────────────────────────────────────────────────
   const [formOpen, setFormOpen] = useState(false);
@@ -43,15 +62,20 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
-  /** User clicks an empty area of a day cell → open modal in create mode. */
+  /** User clicks a day cell → select that day in the right panel. */
   function handleDayClick(dateStr: string) {
+    setSelectedDay(dateStr);
+  }
+
+  /** "+ Add" button in the right panel → open create modal for the selected day. */
+  function handleAddFromPanel() {
     setSelectedEvent(null);
-    setSelectedDate(dateStr);
+    setSelectedDate(selectedDay);
     setFormMode('create');
     setFormOpen(true);
   }
 
-  /** User clicks an event chip → open modal in edit mode. */
+  /** User clicks an event chip (in grid or panel) → open modal in edit mode. */
   function handleEventEdit(event: EventSummary) {
     setSelectedEvent(event);
     setSelectedDate(event.eventDate);
@@ -59,7 +83,7 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
     setFormOpen(true);
   }
 
-  /** User clicks the delete icon on an event chip → open confirm dialog. */
+  /** User clicks the delete icon on an event → open confirm dialog. */
   function handleDeleteRequest(id: string) {
     setEventToDeleteId(id);
     setDeleteConfirmOpen(true);
@@ -93,10 +117,16 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
         },
       });
     } else if (selectedEvent) {
+      const targetMonth = data.eventDate.slice(0, 7); // "YYYY-MM"
       updateMutation.mutate(
         { id: selectedEvent.id, dto: data },
         {
           onSuccess: () => {
+            // When the event moves to a different month, invalidate that month's
+            // cache so it appears immediately after navigating there.
+            if (targetMonth !== monthStr) {
+              queryClient.invalidateQueries({ queryKey: EVENTS_QUERY_KEY(targetMonth) });
+            }
             setFormOpen(false);
             toast.success('Event updated');
           },
@@ -108,8 +138,7 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
     }
   }
 
-  const isSubmitting =
-    createMutation.isPending || updateMutation.isPending;
+  const isSubmitting = createMutation.isPending || updateMutation.isPending;
 
   // ── Drag-and-drop handler (T030) ───────────────────────────────────────────
 
@@ -123,13 +152,27 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
     const targetDate = over.id as string;
     const draggedEvent = events.find(e => e.id === active.id);
     if (!draggedEvent || draggedEvent.eventDate === targetDate) return;
-    updateMutation.mutate(
-      { id: active.id as string, dto: { eventDate: targetDate } },
-      {
-        onSuccess: () => toast.success('Event moved'),
-        onError: () => toast.error('Failed to move event'),
-      },
-    );
+
+    if (targetDate.startsWith(monthStr)) {
+      // Same month: move directly without confirmation
+      updateMutation.mutate(
+        { id: active.id as string, dto: { eventDate: targetDate } },
+        {
+          onSuccess: () => {
+            setSelectedDay(targetDate);
+            toast.success('Event moved');
+          },
+          onError: () => toast.error('Failed to move event'),
+        },
+      );
+    } else {
+      // Overflow cell (adjacent month): open edit modal pre-filled with the
+      // target date so the user can confirm or adjust to any distant month.
+      setSelectedEvent({ ...draggedEvent, eventDate: targetDate });
+      setSelectedDate(targetDate);
+      setFormMode('edit');
+      setFormOpen(true);
+    }
   }
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -152,46 +195,75 @@ export function CalendarGrid({ onSettings }: CalendarGridProps) {
       )}
 
       {!isLoading && !isError && (
-        <CalendarDndProvider onDragEnd={handleDragEnd}>
-          <div className="border border-border rounded-lg overflow-hidden">
-            {/* Weekday header */}
-            <div className="grid grid-cols-7 border-b border-border bg-muted/30">
-              {WEEK_DAYS.map((day) => (
-                <div
-                  key={day}
-                  className="text-center text-xs font-semibold py-2 text-muted-foreground uppercase tracking-wide"
-                >
-                  {day}
+        <div className="flex gap-4 items-start">
+          {/* Calendar grid — takes remaining width */}
+          <div className="flex-1 min-w-0">
+            <CalendarDndProvider onDragEnd={handleDragEnd}>
+              <div className="border border-border rounded-lg overflow-hidden">
+                {/* Weekday header */}
+                <div className="grid grid-cols-7 border-b border-border bg-muted/30">
+                  {WEEK_DAYS.map((day) => (
+                    <div
+                      key={day}
+                      className="text-center text-xs font-semibold py-2 text-muted-foreground uppercase tracking-wide"
+                    >
+                      {day}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
 
-            {/* Day cells */}
-            <div className="grid grid-cols-7">
-              {grid.map((day) => {
-                const dateStr = format(day.date, 'yyyy-MM-dd');
-                const dayEvents = events.filter((e) => e.eventDate === dateStr);
+                {/* Day cells */}
+                <div className="grid grid-cols-7">
+                  {grid.map((day) => {
+                    const dateStr = format(day.date, 'yyyy-MM-dd');
+                    const dayEvents = events.filter((e) => e.eventDate === dateStr);
+                    const visibleEvents = dayEvents.slice(0, MAX_CELL_EVENTS);
+                    const extraCount = dayEvents.length - MAX_CELL_EVENTS;
 
-                return (
-                  <CalendarCell
-                    key={dateStr}
-                    day={day}
-                    onDayClick={handleDayClick}
-                  >
-                    {dayEvents.map((event) => (
-                      <EventCard
-                        key={event.id}
-                        event={event}
-                        onEdit={handleEventEdit}
-                        onDelete={handleDeleteRequest}
-                      />
-                    ))}
-                  </CalendarCell>
-                );
-              })}
-            </div>
+                    return (
+                      <CalendarCell
+                        key={dateStr}
+                        day={day}
+                        isSelected={selectedDay === dateStr}
+                        onDayClick={handleDayClick}
+                      >
+                        {visibleEvents.map((event) => (
+                          <EventCard
+                            key={event.id}
+                            event={event}
+                            onEdit={handleEventEdit}
+                            onDelete={handleDeleteRequest}
+                          />
+                        ))}
+                        {extraCount > 0 && (
+                          <button
+                            type="button"
+                            className="text-[9px] text-muted-foreground hover:text-foreground pl-1 text-left leading-tight"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDay(dateStr);
+                            }}
+                          >
+                            +{extraCount} more
+                          </button>
+                        )}
+                      </CalendarCell>
+                    );
+                  })}
+                </div>
+              </div>
+            </CalendarDndProvider>
           </div>
-        </CalendarDndProvider>
+
+          {/* Right panel — fixed width, shows all events for selected day */}
+          <DayEventPanel
+            selectedDate={selectedDay}
+            events={events.filter((e) => e.eventDate === selectedDay)}
+            onAddEvent={handleAddFromPanel}
+            onEditEvent={handleEventEdit}
+            onDeleteEvent={handleDeleteRequest}
+          />
+        </div>
       )}
 
       {/* Create / Edit modal */}

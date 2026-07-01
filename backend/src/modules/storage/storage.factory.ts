@@ -31,12 +31,11 @@ async function buildAdapter(): Promise<FileStorage> {
   const provider = (await readStorageSetting('storage.provider')) || config.storage.provider;
 
   if (provider === 's3' || provider === 'minio') {
-    const region = (await readStorageSetting('storage.region')) || process.env['AWS_REGION'] || 'us-east-1';
-    const bucket =
-      (await readStorageSetting('storage.bucket')) || config.storage.bucket || process.env['AWS_BUCKET'] || '';
-    const endpoint = await readStorageSetting('storage.endpoint');
-    const accessKey = await readStorageSetting('storage.access_key');
-    const secretKey = await readStorageSetting('storage.secret_key');
+    const region = (await readStorageSetting('storage.region')) || config.storage.region;
+    const bucket = (await readStorageSetting('storage.bucket')) || config.storage.bucket;
+    const endpoint = (await readStorageSetting('storage.endpoint')) || config.storage.endpoint || '';
+    const accessKey = (await readStorageSetting('storage.access_key')) || config.storage.accessKey || '';
+    const secretKey = (await readStorageSetting('storage.secret_key')) || config.storage.secretKey || '';
     return new S3FileStorageAdapter({
       region,
       bucket,
@@ -68,12 +67,11 @@ export async function getStorageAdapter(): Promise<FileStorage> {
  */
 export async function getStorageAdapterForProvider(provider: string): Promise<FileStorage> {
   if (provider === 's3' || provider === 'minio') {
-    // Build an S3 adapter using current settings (bucket/endpoint still needed for delete)
-    const region = (await readStorageSetting('storage.region')) || 'us-east-1';
-    const bucket = (await readStorageSetting('storage.bucket')) || config.storage.bucket || '';
-    const endpoint = await readStorageSetting('storage.endpoint');
-    const accessKey = await readStorageSetting('storage.access_key');
-    const secretKey = await readStorageSetting('storage.secret_key');
+    const region = (await readStorageSetting('storage.region')) || config.storage.region;
+    const bucket = (await readStorageSetting('storage.bucket')) || config.storage.bucket;
+    const endpoint = (await readStorageSetting('storage.endpoint')) || config.storage.endpoint || '';
+    const accessKey = (await readStorageSetting('storage.access_key')) || config.storage.accessKey || '';
+    const secretKey = (await readStorageSetting('storage.secret_key')) || config.storage.secretKey || '';
     return new S3FileStorageAdapter({
       region,
       bucket,

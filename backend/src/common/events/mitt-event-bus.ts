@@ -5,10 +5,12 @@ import { DomainEventBus } from './domain-event-bus';
 // IMPORTANT: emit() MUST be called AFTER await on DB operations complete.
 // Never emit inside a Prisma $transaction block.
 class MittEventBus implements DomainEventBus {
-  private emitter: Emitter<DomainEvents>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private emitter: Emitter<any>;
 
   constructor() {
-    this.emitter = mitt<DomainEvents>();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    this.emitter = mitt() as unknown as Emitter<any>;
   }
 
   emit<K extends keyof DomainEvents>(event: K, payload: DomainEvents[K]): void {

@@ -101,7 +101,8 @@ describe('authService.oauthLogin', () => {
 
     const result = await authService.oauthLogin('google', oauthProfile);
 
-    expect(result).toEqual({
+    // TokenPair now includes user and permissions alongside the token fields
+    expect(result).toMatchObject({
       accessToken: 'access_token_oauth',
       refreshToken: 'refresh_token_oauth',
       expiresIn: ACCESS_TOKEN_TTL,
@@ -125,7 +126,7 @@ describe('authService.oauthLogin', () => {
         status: UserStatus.ACTIVE,
       })
     );
-    expect(mockEmit).toHaveBeenCalledWith('user.registered', expect.objectContaining({ email: oauthProfile.email }));
+    expect(mockEmit).toHaveBeenCalledWith('user.oauth_registered', expect.objectContaining({ email: oauthProfile.email }));
     expect(result.accessToken).toBe('access_token_oauth');
   });
 

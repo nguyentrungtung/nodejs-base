@@ -122,13 +122,18 @@ describe('AuthService', () => {
 
   describe('register', () => {
     it('throws ConflictException when email already exists', async () => {
-      mockCheckEmailExists.mockResolvedValue(true);
+      // Service catches Prisma P2002 (unique constraint) and converts it to ConflictException
+      const { Prisma } = require('@prisma/client');
+      mockCreateUser.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError(
+          'Unique constraint failed on the fields: (`email`)',
+          { code: 'P2002', clientVersion: '5.0.0', meta: { target: ['email'] } }
+        )
+      );
 
       await expect(
         authService.register({ email: 'alice@example.com', password: 'Pass@1234', firstName: 'Alice', lastName: 'Smith' })
       ).rejects.toThrow(ConflictException);
-
-      expect(mockCreateUser).not.toHaveBeenCalled();
     });
 
     it('creates user, queues verification email and emits event on success', async () => {
