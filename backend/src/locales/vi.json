@@ -63,7 +63,17 @@
       "calendar": "Lịch sự kiện",
       "emailTemplates": "Mẫu Email",
       "emailTemplateList": "Danh sách mẫu",
-      "emailTemplateCategories": "Danh mục"
+      "emailTemplateCategories": "Danh mục",
+      "queueMonitor": "Giám sát hàng đợi",
+      "queueDashboard": "Bảng điều khiển hàng đợi",
+      "scheduledJobs": "Công việc theo lịch"
+    },
+    "queue": {
+      "dashboard": { "title": "Giám sát hàng đợi", "description": "Xem trạng thái hàng đợi theo thời gian thực" },
+      "stats": { "waiting": "Chờ", "active": "Đang xử lý", "completed": "Hoàn thành", "failed": "Thất bại", "delayed": "Trì hoãn", "paused": "Tạm dừng", "totalFailed": "Tổng thất bại", "totalWaiting": "Tổng chờ", "totalActive": "Tổng đang xử lý" },
+      "job": { "id": "ID công việc", "name": "Tên", "state": "Trạng thái", "attempts": "Số lần thử", "progress": "Tiến độ", "created": "Tạo lúc", "processed": "Xử lý lúc", "finished": "Kết thúc lúc", "error": "Lỗi", "stacktrace": "Stack trace", "payload": "Dữ liệu", "retry": "Thử lại", "remove": "Xóa", "retrySuccess": "Đã thêm vào hàng thử lại", "removeSuccess": "Đã xóa công việc" },
+      "scheduled": { "title": "Công việc theo lịch", "description": "Quản lý các công việc định kỳ", "name": "Tên", "schedule": "Lịch", "lastRun": "Lần chạy cuối", "nextRun": "Lần chạy kế tiếp", "status": "Trạng thái", "enabled": "Bật", "disabled": "Tắt", "edit": "Chỉnh sửa", "runNow": "Chạy ngay", "runNowConfirm": "Công việc sẽ được thêm vào hàng đợi ngay lập tức.", "updateSuccess": "Đã cập nhật lịch", "triggerSuccess": "Đã kích hoạt công việc" },
+      "drain": { "title": "Xóa hàng đợi", "description": "Xóa tất cả công việc đang chờ. Các công việc đang xử lý sẽ không bị ảnh hưởng.", "confirm": "Xóa hàng đợi", "success": "Đã xóa hàng đợi" }
     },
     "auth": {
       "login": "Đăng nhập",

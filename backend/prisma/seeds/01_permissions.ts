@@ -25,6 +25,8 @@ const permissions = [
   { code: 'notification.view', module: 'notification', description: 'View notifications' },
   { code: 'notification.manage', module: 'notification', description: 'Manage notifications' },
   { code: 'maintenance.bypass', module: 'system', description: 'Bypass maintenance mode' },
+  { code: 'queue.read', module: 'queue', description: 'View queue stats, job details, scheduled jobs, reports' },
+  { code: 'queue.manage', module: 'queue', description: 'Retry/remove jobs, drain queues, update schedules, trigger jobs' },
 ];
 
 export async function seed01Permissions() {

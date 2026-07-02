@@ -32,6 +32,10 @@ const EmailTemplateCategoryListPage = lazy(() => import('@pages/EmailTemplateCat
 const EmailTemplateFormPage = lazy(() => import('@pages/EmailTemplateFormPage').then(m => ({ default: m.EmailTemplateFormPage })));
 
 const MaintenancePage = lazy(() => import('@pages/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
+const QueueDashboardPage = lazy(() => import('@pages/QueueDashboardPage').then(m => ({ default: m.QueueDashboardPage })));
+const QueueDetailPage = lazy(() => import('@pages/QueueDetailPage').then(m => ({ default: m.QueueDetailPage })));
+const ScheduledJobsPage = lazy(() => import('@pages/ScheduledJobsPage').then(m => ({ default: m.ScheduledJobsPage })));
+const JobReportsPage = lazy(() => import('@pages/JobReportsPage').then(m => ({ default: m.JobReportsPage })));
 
 function ProtectedRoute() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -108,6 +112,10 @@ export const router = createBrowserRouter([
           { path: '/email-templates/new', element: <PageWrapper><EmailTemplateFormPage /></PageWrapper> },
           { path: '/email-templates/:id/edit', element: <PageWrapper><EmailTemplateFormPage /></PageWrapper> },
           { path: '/email-template-categories', element: <PageWrapper><EmailTemplateCategoryListPage /></PageWrapper> },
+          { path: '/admin/queues', element: <PageWrapper><QueueDashboardPage /></PageWrapper> },
+          { path: '/admin/queues/:queueName', element: <PageWrapper><QueueDetailPage /></PageWrapper> },
+          { path: '/admin/scheduled-jobs', element: <PageWrapper><ScheduledJobsPage /></PageWrapper> },
+          { path: '/admin/reports', element: <PageWrapper><JobReportsPage /></PageWrapper> },
         ],
       },
     ],

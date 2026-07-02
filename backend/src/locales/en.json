@@ -63,7 +63,66 @@
       "calendar": "Calendar",
       "emailTemplates": "Email Templates",
       "emailTemplateList": "Templates",
-      "emailTemplateCategories": "Categories"
+      "emailTemplateCategories": "Categories",
+      "queueMonitor": "Queue Monitor",
+      "queueDashboard": "Queue Dashboard",
+      "scheduledJobs": "Scheduled Jobs"
+    },
+    "queue": {
+      "dashboard": {
+        "title": "Queue Monitor",
+        "description": "Real-time view of all background job queues"
+      },
+      "stats": {
+        "waiting": "Waiting",
+        "active": "Active",
+        "completed": "Completed",
+        "failed": "Failed",
+        "delayed": "Delayed",
+        "paused": "Paused",
+        "totalFailed": "Total Failed",
+        "totalWaiting": "Total Waiting",
+        "totalActive": "Total Active"
+      },
+      "job": {
+        "id": "Job ID",
+        "name": "Job Name",
+        "state": "State",
+        "attempts": "Attempts",
+        "progress": "Progress",
+        "created": "Created",
+        "processed": "Processed",
+        "finished": "Finished",
+        "error": "Error",
+        "stacktrace": "Stack Trace",
+        "payload": "Payload",
+        "retry": "Retry Job",
+        "remove": "Remove Job",
+        "retrySuccess": "Job queued for retry",
+        "removeSuccess": "Job removed"
+      },
+      "scheduled": {
+        "title": "Scheduled Jobs",
+        "description": "View and manage recurring background jobs",
+        "name": "Name",
+        "schedule": "Schedule",
+        "lastRun": "Last Run",
+        "nextRun": "Next Run",
+        "status": "Status",
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "edit": "Edit",
+        "runNow": "Run Now",
+        "runNowConfirm": "The job will be immediately enqueued with high priority.",
+        "updateSuccess": "Schedule updated",
+        "triggerSuccess": "Job triggered"
+      },
+      "drain": {
+        "title": "Drain Queue",
+        "description": "Remove all waiting jobs from this queue. Active jobs will not be affected.",
+        "confirm": "Drain Queue",
+        "success": "Queue drained"
+      }
     },
     "auth": {
       "login": "Login",

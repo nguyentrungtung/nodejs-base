@@ -11,3 +11,4 @@ export function getDispatcher(): JobDispatcher {
 export const jobDispatcher: JobDispatcher = getDispatcher();
 
 export * from './dispatcher';
+export * from './queue-registry';

@@ -2,9 +2,37 @@
 
 All notable changes to MyApp are documented in this file.
 
-## [Unreleased] — 2026-07-01
+## [Unreleased] — 2026-07-02
 
 ### Added
+
+#### Background Job Queue Manager (feature `009-background-job-queue`)
+
+Modular background job queue system with admin dashboard, configurable scheduled jobs, nightly reports, user lifecycle automation, and maintenance cleanup.
+
+**Infrastructure** (`src/common/queue/`):
+- Enhanced `JobDispatcher` interface with 10 methods: `upsertSchedule`, `removeSchedule`, `getQueueStats`, `listAllQueues`, `listJobs`, `getJob`, `retryJob`, `removeJob`, `drainQueue`, `listSchedules`
+- `QUEUE_DEFAULT_CONFIGS` registry with per-queue defaults (attempts, timeout, backoff, concurrency) for 5 named queues: `mail`, `notification`, `low`, `event-calendar`, `lifecycle`
+- BullMQ adapter fully implements all dispatcher methods using BullMQ v5 APIs including `upsertJobScheduler` for idempotent cron scheduling
+- Memory adapter with in-memory job store for test environments
+- `getBullMQConnectionOpts()` in `cache/redis.ts` — avoids ioredis version type mismatch
+
+**Backend** (`/api/v1/admin/queues`, `/api/v1/admin/scheduled-jobs`, `/api/v1/admin/reports`):
+- 2 new Prisma models: `ScheduledJob` (`tbl_scheduled_jobs`), `JobReport` (`tbl_job_reports`)
+- 2 new permissions: `queue.read`, `queue.manage` (assigned to SUPER_ADMIN and ADMIN)
+- 5 default scheduled jobs seeded: nightly-report, user-lifecycle, maintenance-cleanup, event-notifications, dlq-alert
+- `SchedulerRegistry` — loads enabled jobs from DB at startup, supports runtime cron updates without restart
+- 3 job handlers: nightly report aggregation, user lifecycle evaluation (batched), maintenance cleanup (audit logs + expired tokens)
+- Bull Board visual UI mounted at `/admin/queue-board` (requires `queue.read` permission)
+
+**Frontend** (`/admin/queues`, `/admin/queues/:queueName`, `/admin/scheduled-jobs`):
+- Queue Dashboard with 5s polling, stat cards per queue, failed-job highlighting
+- Queue Detail page with tab-based state filter, job list, retry/remove actions
+- Job Detail dialog with payload, error, stack trace display
+- Scheduled Jobs page with cron editor (cronstrue live preview), toggle on/off, "Run Now" trigger
+- Sidebar nav entries for Queue Monitor and Scheduled Jobs (permission-gated)
+
+---
 
 #### Email Template Manager (feature `008-email-template-manager`)
 

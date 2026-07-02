@@ -1,0 +1,559 @@
+openapi: "3.1.0"
+info:
+  title: Background Job Queue Manager — API Additions
+  version: "1.0.0"
+  description: |
+    New endpoints added to the existing API for queue monitoring and scheduled job management.
+    All endpoints require authentication (Bearer JWT) and are protected by RBAC.
+    Base URL: /api/v1
+
+tags:
+  - name: Queue Stats
+    description: Real-time queue monitoring (requires queue.read)
+  - name: Queue Jobs
+    description: Individual job operations (requires queue.read for GET, queue.manage for mutations)
+  - name: Scheduled Jobs
+    description: Recurring job schedule management (requires queue.read for GET, queue.manage for mutations)
+  - name: Reports
+    description: Generated report records (requires queue.read)
+
+paths:
+
+  # ── Queue Overview ────────────────────────────────────────────────────────────
+
+  /admin/queues:
+    get:
+      tags: [Queue Stats]
+      summary: List all queues with stats
+      description: Returns real-time counts for all registered queues. Stats pulled from Redis via BullMQ.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Queue overview list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+              example:
+                success: true
+                data:
+                  - name: mail
+                    waiting: 0
+                    active: 2
+                    completed: 1547
+                    failed: 3
+                    delayed: 0
+                    paused: false
+                  - name: low
+                    waiting: 1
+                    active: 0
+                    completed: 89
+                    failed: 0
+                    delayed: 0
+                    paused: false
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/queues/{queueName}:
+    get:
+      tags: [Queue Stats]
+      summary: Get single queue stats
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/queueName"
+      responses:
+        "200":
+          description: Queue stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+    delete:
+      tags: [Queue Jobs]
+      summary: Drain a queue (remove all waiting jobs)
+      description: Removes all jobs in waiting state. Active jobs continue to completion. Requires queue.manage.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/queueName"
+      responses:
+        "200":
+          description: Queue drained
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  drained: 12
+                  queueName: mail
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ── Job Operations ────────────────────────────────────────────────────────────
+
+  /admin/queues/{queueName}/jobs:
+    get:
+      tags: [Queue Jobs]
+      summary: List jobs in a queue by state
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/queueName"
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [waiting, active, completed, failed, delayed]
+            default: failed
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated job list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedSuccessResponse"
+              example:
+                success: true
+                data:
+                  - id: "job-123"
+                    name: "auth.send-verification-email"
+                    queue: "mail"
+                    state: "failed"
+                    data: { userId: "uuid-abc" }
+                    progress: 0
+                    attemptsMade: 3
+                    maxAttempts: 5
+                    failedReason: "connect ECONNREFUSED 127.0.0.1:587"
+                    stacktrace: ["Error: connect ECONNREFUSED..."]
+                    createdAt: 1751500000000
+                    processedAt: 1751500001000
+                    finishedAt: 1751500002000
+                meta:
+                  page: 1
+                  size: 20
+                  total: 3
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/queues/{queueName}/jobs/{jobId}:
+    get:
+      tags: [Queue Jobs]
+      summary: Get a single job
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/queueName"
+        - $ref: "#/components/parameters/jobId"
+      responses:
+        "200":
+          description: Job detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+    delete:
+      tags: [Queue Jobs]
+      summary: Remove a job
+      description: Permanently removes a job from the queue. Requires queue.manage.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/queueName"
+        - $ref: "#/components/parameters/jobId"
+      responses:
+        "204":
+          description: Job removed
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /admin/queues/{queueName}/jobs/{jobId}/retry:
+    post:
+      tags: [Queue Jobs]
+      summary: Retry a failed job
+      description: Re-queues a failed job with its original payload. Requires queue.manage.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/queueName"
+        - $ref: "#/components/parameters/jobId"
+      responses:
+        "200":
+          description: Job re-queued
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  jobId: "job-123"
+                  newState: "waiting"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Job is not in failed state
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: QUEUE_JOB_NOT_FAILED
+                  message: "Job is not in failed state"
+
+  # ── Scheduled Jobs ────────────────────────────────────────────────────────────
+
+  /admin/scheduled-jobs:
+    get:
+      tags: [Scheduled Jobs]
+      summary: List all scheduled jobs
+      description: Returns all registered scheduled jobs from the database, with runtime info from BullMQ.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Scheduled job list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+              example:
+                success: true
+                data:
+                  - id: "uuid-001"
+                    name: "nightly-report"
+                    displayName: "Nightly Report Generation"
+                    cronExpression: "0 2 * * *"
+                    queueName: "low"
+                    jobName: "report.generate-nightly"
+                    enabled: true
+                    lastRunAt: "2026-07-01T02:00:00.000Z"
+                    lastRunSuccess: true
+                    nextRunAt: "2026-07-02T02:00:00.000Z"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/scheduled-jobs/{id}:
+    get:
+      tags: [Scheduled Jobs]
+      summary: Get a single scheduled job
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/scheduledJobId"
+      responses:
+        "200":
+          description: Scheduled job detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404": { $ref: "#/components/responses/NotFound" }
+
+    patch:
+      tags: [Scheduled Jobs]
+      summary: Update a scheduled job (cron expression or enabled status)
+      description: |
+        Changes take effect immediately:
+        - Updating cronExpression calls BullMQ `upsertJobScheduler` with the new pattern.
+        - Setting enabled=false calls `removeJobScheduler` (pauses without deleting).
+        - Setting enabled=true re-registers the job with BullMQ.
+        Requires queue.manage.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/scheduledJobId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cronExpression:
+                  type: string
+                  description: 5-part cron expression (min hr dom mon dow)
+                  example: "0 3 * * *"
+                enabled:
+                  type: boolean
+                  example: false
+              minProperties: 1
+            examples:
+              updateCron:
+                summary: Change cron expression
+                value:
+                  cronExpression: "0 3 * * *"
+              disable:
+                summary: Disable schedule
+                value:
+                  enabled: false
+              enable:
+                summary: Re-enable schedule
+                value:
+                  enabled: true
+      responses:
+        "200":
+          description: Schedule updated
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  id: "uuid-001"
+                  cronExpression: "0 3 * * *"
+                  enabled: true
+                  nextRunAt: "2026-07-03T03:00:00.000Z"
+        "400":
+          description: Invalid cron expression
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: "Must be 5-part cron (min hr dom mon dow)"
+                  details:
+                    - field: cronExpression
+                      message: "Must be 5-part cron (min hr dom mon dow)"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /admin/scheduled-jobs/{id}/trigger:
+    post:
+      tags: [Scheduled Jobs]
+      summary: Trigger a scheduled job immediately
+      description: |
+        Enqueues the scheduled job for immediate execution (Run Now).
+        The regular schedule is not affected. Requires queue.manage.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/scheduledJobId"
+      responses:
+        "200":
+          description: Job triggered
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  jobId: "job-immediate-456"
+                  queueName: "low"
+                  jobName: "report.generate-nightly"
+                  triggeredBy: "admin-uuid-123"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ── Reports ───────────────────────────────────────────────────────────────────
+
+  /admin/reports:
+    get:
+      tags: [Reports]
+      summary: List generated reports
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reportType
+          in: query
+          schema:
+            type: string
+            example: nightly-summary
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated report list
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  - id: "uuid-report-001"
+                    reportType: "nightly-summary"
+                    reportDate: "2026-07-01"
+                    payload:
+                      activeUsers: 1250
+                      newUsers24h: 12
+                      eventsNext7Days: 34
+                      failedJobCount: 2
+                    emailSent: true
+                    generatedAt: "2026-07-01T02:01:35.000Z"
+                meta:
+                  page: 1
+                  size: 20
+                  total: 45
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/reports/{id}:
+    get:
+      tags: [Reports]
+      summary: Get a single report
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Report detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404": { $ref: "#/components/responses/NotFound" }
+
+# ── Components ──────────────────────────────────────────────────────────────────
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    queueName:
+      name: queueName
+      in: path
+      required: true
+      description: Queue name (e.g. mail, low, notification, event-calendar, lifecycle)
+      schema:
+        type: string
+        example: mail
+
+    jobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        example: "job-123"
+
+    scheduledJobId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+
+    PaginatedSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            type: object
+        meta:
+          type: object
+          properties:
+            page:
+              type: integer
+            size:
+              type: integer
+            total:
+              type: integer
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          example:
+            success: false
+            error:
+              code: UNAUTHORIZED
+              message: Authentication required
+
+    Forbidden:
+      description: Valid token but missing required permission
+      content:
+        application/json:
+          example:
+            success: false
+            error:
+              code: FORBIDDEN
+              message: Insufficient permissions (queue.read required)
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          example:
+            success: false
+            error:
+              code: NOT_FOUND
+              message: Queue or job not found
+
+    BadRequest:
+      description: Invalid request parameters
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"

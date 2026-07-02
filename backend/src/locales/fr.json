@@ -63,7 +63,17 @@
       "calendar": "Calendrier",
       "emailTemplates": "Modèles d'e-mail",
       "emailTemplateList": "Modèles",
-      "emailTemplateCategories": "Catégories"
+      "emailTemplateCategories": "Catégories",
+      "queueMonitor": "Moniteur de files",
+      "queueDashboard": "Tableau de bord files",
+      "scheduledJobs": "Tâches planifiées"
+    },
+    "queue": {
+      "dashboard": { "title": "Moniteur de files d'attente", "description": "Vue en temps réel de toutes les files d'attente de tâches" },
+      "stats": { "waiting": "En attente", "active": "Actif", "completed": "Terminé", "failed": "Échec", "delayed": "Retardé", "paused": "Pausé", "totalFailed": "Total échecs", "totalWaiting": "Total en attente", "totalActive": "Total actifs" },
+      "job": { "id": "ID tâche", "name": "Nom", "state": "État", "attempts": "Tentatives", "progress": "Progression", "created": "Créé", "processed": "Traité", "finished": "Terminé", "error": "Erreur", "stacktrace": "Trace de pile", "payload": "Données", "retry": "Relancer", "remove": "Supprimer", "retrySuccess": "Tâche mise en file pour relance", "removeSuccess": "Tâche supprimée" },
+      "scheduled": { "title": "Tâches planifiées", "description": "Gérer les tâches récurrentes", "name": "Nom", "schedule": "Planification", "lastRun": "Dernière exécution", "nextRun": "Prochaine exécution", "status": "Statut", "enabled": "Activé", "disabled": "Désactivé", "edit": "Modifier", "runNow": "Exécuter maintenant", "runNowConfirm": "La tâche sera mise en file immédiatement.", "updateSuccess": "Planification mise à jour", "triggerSuccess": "Tâche déclenchée" },
+      "drain": { "title": "Vider la file", "description": "Supprimer toutes les tâches en attente. Les tâches actives ne seront pas affectées.", "confirm": "Vider la file", "success": "File vidée" }
     },
     "auth": {
       "login": "Connexion",

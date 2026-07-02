@@ -1,15 +1,19 @@
 import { Worker, Job } from 'bullmq';
-import { createBullMQConnection } from '../cache/redis';
+import { getBullMQConnectionOpts } from '../cache/redis';
 import { logger } from '../logger/logger';
+import { QUEUE_DEFAULT_CONFIGS, QueueName } from './queue-registry';
 
 type JobProcessor = (job: Job) => Promise<void>;
 
 const workers: Worker[] = [];
 
-export function createWorker(queueName: string, processor: JobProcessor): Worker {
+export function createWorker(queueName: QueueName, processor: JobProcessor): Worker {
+  const cfg = QUEUE_DEFAULT_CONFIGS[queueName];
   const worker = new Worker(queueName, processor, {
-    connection: createBullMQConnection(),
-    concurrency: 5,
+    connection: getBullMQConnectionOpts(),
+    concurrency: cfg.concurrency,
+    lockDuration: cfg.timeout * 2,
+    lockRenewTime: Math.floor(cfg.timeout / 2),
   });
 
   worker.on('completed', (job) => {

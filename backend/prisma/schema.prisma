@@ -454,3 +454,50 @@ model EmailTemplateParam {
   @@index([templateId])
   @@map("tbl_email_template_params")
 }
+
+// ─────────────────────────────────────────────────────────
+// QUEUE
+// ─────────────────────────────────────────────────────────
+
+model ScheduledJob {
+  id             String    @id @default(uuid()) @map("id")
+  name           String    @unique @map("name")
+  displayName    String    @map("display_name")
+  cronExpression String    @map("cron_expression")
+  queueName      String    @map("queue_name")
+  jobName        String    @map("job_name")
+  jobData        Json      @default("{}") @map("job_data")
+  enabled        Boolean   @default(true) @map("enabled")
+  description    String?   @map("description")
+  lastRunAt      DateTime? @map("last_run_at") @db.Timestamptz
+  lastRunSuccess Boolean?  @map("last_run_success")
+  lastRunError   String?   @map("last_run_error")
+  nextRunAt      DateTime? @map("next_run_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?   @map("created_by")
+  updatedBy      String?   @map("updated_by")
+
+  @@index([enabled])
+  @@index([queueName])
+  @@map("tbl_scheduled_jobs")
+}
+
+model JobReport {
+  id          String    @id @default(uuid()) @map("id")
+  reportType  String    @map("report_type")
+  reportDate  DateTime  @map("report_date") @db.Date
+  payload     Json      @map("payload")
+  fileUrl     String?   @map("file_url")
+  emailSent   Boolean   @default(false) @map("email_sent")
+  emailSentAt DateTime? @map("email_sent_at") @db.Timestamptz
+  generatedAt DateTime  @default(now()) @map("generated_at") @db.Timestamptz
+  generatedBy String    @map("generated_by")
+  error       String?   @map("error")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([reportType, reportDate])
+  @@index([reportDate])
+  @@map("tbl_job_reports")
+}

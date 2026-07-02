@@ -151,6 +151,45 @@ export function createApp(): Express {
     'emailTemplateRouter'
   );
 
+  // Queue Admin — REST API
+  safeRegister(app, '/api/v1/admin/queues', './modules/queue/queue.routes', 'queueRouter');
+  safeRegister(app, '/api/v1/admin/scheduled-jobs', './modules/queue/queue.routes', 'scheduledJobRouter');
+  safeRegister(app, '/api/v1/admin/reports', './modules/queue/queue.routes', 'reportRouter');
+
+  // Bull Board — Visual queue dashboard (non-production or when BULL_BOARD_ENABLED=true)
+  if (config.queue.driver === 'bullmq') {
+    try {
+      const { createBullBoard } = require('@bull-board/api');
+      const { BullMQAdapter } = require('@bull-board/api/bullMQAdapter');
+      const { ExpressAdapter } = require('@bull-board/express');
+      const { bullmqAdapter } = require('./common/queue/adapters/bullmq.adapter');
+      const { QUEUES } = require('./common/queue/queue-registry');
+      const { authMiddleware } = require('./common/middleware/auth.middleware');
+      const { requirePermission } = require('./common/middleware/require-permission.middleware');
+
+      const serverAdapter = new ExpressAdapter();
+      serverAdapter.setBasePath('/admin/queue-board');
+
+      createBullBoard({
+        queues: Object.values(QUEUES).map((name) =>
+          new BullMQAdapter(bullmqAdapter.getQueueInstance(name as string)),
+        ),
+        serverAdapter,
+      });
+
+      app.use(
+        '/admin/queue-board',
+        authMiddleware,
+        requirePermission('queue.read'),
+        serverAdapter.getRouter(),
+      );
+
+      logger.info('Bull Board mounted at /admin/queue-board');
+    } catch (err) {
+      logger.warn({ err }, 'Bull Board not available — skipping mount');
+    }
+  }
+
   // ── Domain Event Listeners ─────────────────────────────────────
   // Wire up module-level listeners after all routes are registered.
   try {

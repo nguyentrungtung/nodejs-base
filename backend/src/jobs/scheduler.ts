@@ -1,60 +1,62 @@
-// T033 — BullMQ scheduler: registers the daily event-notification cron job
-// Import this module as a side-effect in server.ts (when queue driver !== 'memory')
+// Registers all enabled scheduled jobs from tbl_scheduled_jobs via SchedulerRegistry.
+// Safe to call on every app restart — upsertSchedule is idempotent.
 
-import { Queue } from 'bullmq';
-import { createBullMQConnection } from '@common/cache/redis';
 import { createWorker } from '@common/queue/worker';
+import { QUEUES } from '@common/queue/queue-registry';
 import { logger } from '@common/logger/logger';
+import { schedulerRegistry } from './scheduler-registry';
 import { processEventNotifications } from '../modules/event-calendar/event-calendar.jobs';
 
-const QUEUE_NAME = 'event-calendar';
-const SCHEDULER_ID = 'event-notification-scanner';
-const CRON_PATTERN = '0 0 * * *'; // daily at midnight
+const openQueues: import('bullmq').Queue[] = [];
 
-// Module-scoped so closeEventCalendarScheduler() can reach it
-let eventCalendarQueue: Queue | null = null;
+export async function registerAllSchedulers(): Promise<void> {
+  // Load all enabled scheduled jobs from DB into BullMQ
+  await schedulerRegistry.loadFromDatabase();
 
-/**
- * Registers the event-calendar BullMQ queue, daily cron scheduler, and worker.
- * Safe to call on every app restart — `upsertJobScheduler` is idempotent.
- */
-export async function registerEventCalendarScheduler(): Promise<void> {
-  eventCalendarQueue = new Queue(QUEUE_NAME, {
-    connection: createBullMQConnection(),
-    defaultJobOptions: {
-      removeOnComplete: 50,
-      removeOnFail: 100,
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 5_000 },
-    },
+  // Register workers for each queue
+  createWorker(QUEUES.EVENT_CALENDAR, async (job) => {
+    if (job.name === 'event-calendar.process-notifications') {
+      await processEventNotifications();
+    }
   });
 
-  // Upsert the repeatable job scheduler (idempotent — safe on every restart)
-  await eventCalendarQueue.upsertJobScheduler(
-    SCHEDULER_ID,
-    { pattern: CRON_PATTERN },
-    { name: 'process-event-notifications', data: {} },
-  );
-
-  logger.info(
-    { queue: QUEUE_NAME, scheduler: SCHEDULER_ID, cron: CRON_PATTERN },
-    'Event calendar notification scheduler registered',
-  );
-
-  // Worker processes each triggered job
-  createWorker(QUEUE_NAME, async () => {
-    await processEventNotifications();
+  createWorker(QUEUES.LOW, async (job) => {
+    if (job.name === 'report.generate-nightly') {
+      const { generateNightlyReport } = await import('./handlers/nightly-report.handler');
+      await generateNightlyReport();
+    }
+    if (job.name === 'maintenance.cleanup-expired') {
+      const { runMaintenanceCleanup } = await import('./handlers/maintenance.handler');
+      await runMaintenanceCleanup();
+    }
+    // Generic shell script runner: jobData = { scriptPath, args?, timeoutMs? }
+    if (job.name === 'shell.execute-script') {
+      const { runShellScript } = await import('./handlers/shell-script.handler');
+      await runShellScript(job.data, job.data?.schedulerName);
+    }
   });
 
-  logger.info({ queue: QUEUE_NAME }, 'Event calendar notification worker registered');
+  createWorker(QUEUES.LIFECYCLE, async (job) => {
+    if (job.name === 'lifecycle.evaluate-users') {
+      const { evaluateUserLifecycle } = await import('./handlers/user-lifecycle.handler');
+      await evaluateUserLifecycle();
+    }
+  });
+
+  logger.info('All scheduled jobs and workers registered');
 }
 
-/**
- * Closes the BullMQ Queue connection. Call during graceful shutdown.
- */
+export async function closeAllSchedulers(): Promise<void> {
+  await Promise.all(openQueues.map((q) => q.close()));
+  openQueues.length = 0;
+}
+
+// Keep backward-compat export for code that imports the old name
+/** @deprecated Use registerAllSchedulers() */
+export async function registerEventCalendarScheduler(): Promise<void> {
+  return registerAllSchedulers();
+}
+/** @deprecated Use closeAllSchedulers() */
 export async function closeEventCalendarScheduler(): Promise<void> {
-  if (eventCalendarQueue) {
-    await eventCalendarQueue.close();
-    eventCalendarQueue = null;
-  }
+  return closeAllSchedulers();
 }

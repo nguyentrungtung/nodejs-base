@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, Shield, Settings, ScrollText, Images, ChevronDown, ChevronRight, CalendarDays, Mail } from 'lucide-react';
+import { LayoutDashboard, Users, Shield, Settings, ScrollText, Images, ChevronDown, ChevronRight, CalendarDays, Mail, ListChecks, ActivitySquare } from 'lucide-react';
 import { Can } from '@shared/ui/Can';
 import { useAuth } from '@shared/hooks/useAuth';
 import { usePublicSettings } from '@entities/settings/settings.api';
@@ -19,6 +19,15 @@ const navItems: NavItemType[] = [
   { path: '/', label: 'ui.sidebar.dashboard', icon: LayoutDashboard, permission: null },
   { path: '/calendar', label: 'ui.sidebar.calendar', icon: CalendarDays, permission: 'event.view.me' },
   { path: '/media', label: 'ui.sidebar.media', icon: Images, permission: 'storage.list' },
+  {
+    label: 'ui.sidebar.queueMonitor',
+    icon: ActivitySquare,
+    permission: 'queue.read',
+    children: [
+      { path: '/admin/queues', label: 'ui.sidebar.queueDashboard', icon: ActivitySquare, permission: 'queue.read' },
+      { path: '/admin/scheduled-jobs', label: 'ui.sidebar.scheduledJobs', icon: ListChecks, permission: 'queue.read' },
+    ],
+  },
   {
     label: 'ui.sidebar.emailTemplates',
     icon: Mail,

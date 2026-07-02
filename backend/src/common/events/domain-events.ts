@@ -19,4 +19,12 @@ export interface DomainEvents {
   'email-template.created': { templateId: string; slug: string };
   'email-template.updated': { templateId: string; slug: string };
   'email-template.deleted': { templateId: string; slug: string };
+
+  // Webhook-triggering business events
+  'order.confirmed':  { orderId: string; customerId: string; totalAmount: number };
+  'order.shipped':    { orderId: string; trackingNumber?: string; carrier?: string };
+  'order.delivered':  { orderId: string; deliveredAt: string };
+  'order.cancelled':  { orderId: string; reason?: string; cancelledBy: string };
+  'user.created':     { userId: string; email: string; firstName: string };
+  'payment.received': { paymentId: string; orderId: string; amount: number; currency: string };
 }

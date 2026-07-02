@@ -41,3 +41,13 @@ export function createBullMQConnection(): Redis {
     enableReadyCheck: false,
   });
 }
+
+// Pass connection options (not a Redis instance) to avoid ioredis version type mismatch
+// between the project's ioredis and BullMQ's bundled ioredis.
+export function getBullMQConnectionOpts(): { url: string; maxRetriesPerRequest: null; enableReadyCheck: false } {
+  return {
+    url: config.redis.url,
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+  };
+}
