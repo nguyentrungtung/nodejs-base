@@ -1,0 +1,873 @@
+openapi: 3.1.0
+info:
+  title: Webhooks & Integration Platform — API Additions
+  version: "1.0"
+  description: |
+    New endpoints added by feature 010-webhooks-integration.
+    All endpoints require a valid JWT Bearer token unless noted.
+    Base path: /api/v1
+
+tags:
+  - name: Outbound Webhooks
+    description: Manage outbound webhook endpoints and delivery history
+  - name: Inbound Channels
+    description: Manage inbound webhook channels for receiving partner events
+  - name: Integrations
+    description: Marketplace integrations (Slack, Zapier, WooCommerce)
+  - name: Event Catalog
+    description: Available business event types for webhook subscriptions
+  - name: Inbound Receive
+    description: Public endpoint for receiving inbound events (no auth, signature-validated)
+
+paths:
+
+  # ─────────────────────────────────────────────────────────────────
+  # OUTBOUND WEBHOOKS
+  # ─────────────────────────────────────────────────────────────────
+
+  /webhooks:
+    get:
+      tags: [Outbound Webhooks]
+      summary: List outbound webhook endpoints
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.view]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Paginated list of webhook endpoints
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/WebhookEndpointSummary'
+
+    post:
+      tags: [Outbound Webhooks]
+      summary: Create a new outbound webhook endpoint
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhookEndpointDto'
+      responses:
+        '201':
+          description: Webhook endpoint created — signing secret returned once
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WebhookEndpointCreated'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /webhooks/{id}:
+    get:
+      tags: [Outbound Webhooks]
+      summary: Get webhook endpoint detail
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.view]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Webhook endpoint detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WebhookEndpointDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags: [Outbound Webhooks]
+      summary: Update webhook endpoint (name, URL, events, active state, field exclusions)
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.update]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWebhookEndpointDto'
+      responses:
+        '200':
+          description: Updated endpoint
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WebhookEndpointDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Outbound Webhooks]
+      summary: Soft-delete a webhook endpoint
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.delete]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Deleted
+
+  /webhooks/{id}/deliveries:
+    get:
+      tags: [Outbound Webhooks]
+      summary: List delivery attempts for a webhook endpoint
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.view]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, retrying, success, permanently_failed]
+      responses:
+        '200':
+          description: Paginated delivery attempts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/DeliveryAttempt'
+
+  /webhooks/{id}/deliveries/{deliveryId}/resend:
+    post:
+      tags: [Outbound Webhooks]
+      summary: Manually re-send a delivery attempt
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.resend]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: deliveryId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Re-delivery enqueued
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DeliveryAttempt'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Delivery is not in a re-sendable state
+
+  # ─────────────────────────────────────────────────────────────────
+  # INBOUND CHANNELS
+  # ─────────────────────────────────────────────────────────────────
+
+  /webhook-channels:
+    get:
+      tags: [Inbound Channels]
+      summary: List inbound webhook channels
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.channel.view]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Paginated list of inbound channels
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/InboundChannelSummary'
+
+    post:
+      tags: [Inbound Channels]
+      summary: Create an inbound webhook channel
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.channel.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInboundChannelDto'
+      responses:
+        '201':
+          description: Channel created — signing secret returned once
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InboundChannelCreated'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /webhook-channels/{id}:
+    get:
+      tags: [Inbound Channels]
+      summary: Get inbound channel detail
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.channel.view]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Channel detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InboundChannelDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags: [Inbound Channels]
+      summary: Update inbound channel (name, rate limit, IP allowlist, active state)
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.channel.update]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateInboundChannelDto'
+      responses:
+        '200':
+          description: Updated channel
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InboundChannelDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Inbound Channels]
+      summary: Soft-delete an inbound channel
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.channel.delete]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Deleted
+
+  /webhook-channels/{id}/rotate-secret:
+    post:
+      tags: [Inbound Channels]
+      summary: Regenerate the signing secret for an inbound channel
+      description: The new secret is returned once. The old secret is immediately invalidated.
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.channel.update]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: New secret generated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [secret, endpointUrl]
+                        properties:
+                          secret:
+                            type: string
+                            example: "wh_sec_abc123..."
+                            description: New plaintext signing secret — shown once only
+                          endpointUrl:
+                            type: string
+                            example: "https://app.example.com/api/v1/webhooks/inbound/shopee-demo"
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /webhook-channels/{id}/logs:
+    get:
+      tags: [Inbound Channels]
+      summary: View inbound event logs for a channel
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.channel.view]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [success, failed, rejected, unhandled, duplicate]
+      responses:
+        '200':
+          description: Paginated inbound logs
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/InboundEventLog'
+
+  # ─────────────────────────────────────────────────────────────────
+  # INBOUND RECEIVE (public, no JWT — signature-validated)
+  # ─────────────────────────────────────────────────────────────────
+
+  /webhooks/inbound/{slug}:
+    post:
+      tags: [Inbound Receive]
+      summary: Receive an inbound webhook event from an external partner
+      description: |
+        No JWT authentication. Validated by X-Webhook-Signature header.
+        Returns 200 immediately; processing is asynchronous.
+        Returns 401 if signature invalid, 429 if rate limit exceeded,
+        403 if source IP not in allowlist, 413 if payload too large.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+          description: Unique channel identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Partner-defined event payload
+      responses:
+        '200':
+          description: Event received and acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: boolean
+                    example: true
+        '401':
+          description: Invalid or missing X-Webhook-Signature header
+        '403':
+          description: Source IP not in channel allowlist
+        '413':
+          description: Payload exceeds 1 MB limit
+        '429':
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              schema: { type: integer }
+              description: Seconds until the rate limit window resets
+
+  # ─────────────────────────────────────────────────────────────────
+  # MARKETPLACE INTEGRATIONS
+  # ─────────────────────────────────────────────────────────────────
+
+  /integrations:
+    get:
+      tags: [Integrations]
+      summary: List all available integration types with their connection status
+      security: [{ bearerAuth: [] }]
+      x-permissions: [integration.view]
+      responses:
+        '200':
+          description: List of integrations
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/IntegrationSummary'
+
+  /integrations/{type}:
+    get:
+      tags: [Integrations]
+      summary: Get integration detail and current configuration
+      security: [{ bearerAuth: [] }]
+      x-permissions: [integration.view]
+      parameters:
+        - $ref: '#/components/parameters/ConnectorType'
+      responses:
+        '200':
+          description: Integration detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/IntegrationDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /integrations/{type}/connect:
+    post:
+      tags: [Integrations]
+      summary: Connect (activate) a marketplace integration
+      security: [{ bearerAuth: [] }]
+      x-permissions: [integration.connect]
+      parameters:
+        - $ref: '#/components/parameters/ConnectorType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectIntegrationDto'
+      responses:
+        '200':
+          description: Integration connected
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/IntegrationDetail'
+        '422':
+          description: Connection test failed — could not reach external service
+
+  /integrations/{type}/disconnect:
+    post:
+      tags: [Integrations]
+      summary: Disconnect a marketplace integration
+      security: [{ bearerAuth: [] }]
+      x-permissions: [integration.disconnect]
+      parameters:
+        - $ref: '#/components/parameters/ConnectorType'
+      responses:
+        '200':
+          description: Integration disconnected
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /integrations/{type}/test:
+    post:
+      tags: [Integrations]
+      summary: Test connection to a marketplace integration
+      security: [{ bearerAuth: [] }]
+      x-permissions: [integration.view]
+      parameters:
+        - $ref: '#/components/parameters/ConnectorType'
+      responses:
+        '200':
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          success:
+                            type: boolean
+                          latencyMs:
+                            type: integer
+                          error:
+                            type: string
+                            nullable: true
+
+  # ─────────────────────────────────────────────────────────────────
+  # EVENT CATALOG
+  # ─────────────────────────────────────────────────────────────────
+
+  /webhook-events:
+    get:
+      tags: [Event Catalog]
+      summary: List all available business event types
+      security: [{ bearerAuth: [] }]
+      x-permissions: [webhook.view]
+      responses:
+        '200':
+          description: Event catalog
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/EventCatalogEntry'
+
+# ─────────────────────────────────────────────────────────────────
+# COMPONENTS
+# ─────────────────────────────────────────────────────────────────
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+    ConnectorType:
+      name: type
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [slack, zapier, woocommerce]
+
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Conflict — duplicate resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnprocessableEntity:
+      description: Business rule violation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+
+    PaginatedResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+        meta:
+          type: object
+          properties:
+            page: { type: integer }
+            size: { type: integer }
+            total: { type: integer }
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: array, items: { type: object } }
+
+    WebhookEndpointSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        targetUrl: { type: string }
+        isActive: { type: boolean }
+        subscriptions: { type: array, items: { type: string } }
+        lastDeliveryAt: { type: string, format: date-time, nullable: true }
+        lastDeliveryStatus: { type: string, enum: [success, failed, retrying, pending], nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    WebhookEndpointDetail:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEndpointSummary'
+        - type: object
+          properties:
+            fieldExclusions: { type: array, items: { type: string } }
+            updatedAt: { type: string, format: date-time }
+            createdBy: { type: string, format: uuid }
+
+    WebhookEndpointCreated:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEndpointDetail'
+        - type: object
+          properties:
+            signingSecret:
+              type: string
+              description: Plaintext signing secret — shown once only
+
+    CreateWebhookEndpointDto:
+      type: object
+      required: [name, targetUrl, eventTypes]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        targetUrl:
+          type: string
+          format: uri
+          pattern: '^https://'
+          description: Must be HTTPS
+        eventTypes:
+          type: array
+          items: { type: string }
+          minItems: 1
+          example: ["order.confirmed", "order.shipped"]
+        fieldExclusions:
+          type: array
+          items: { type: string }
+          default: []
+          example: ["data.customer.email", "data.customer.phone"]
+
+    UpdateWebhookEndpointDto:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        targetUrl: { type: string, format: uri }
+        eventTypes: { type: array, items: { type: string }, minItems: 1 }
+        fieldExclusions: { type: array, items: { type: string } }
+        isActive: { type: boolean }
+
+    DeliveryAttempt:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        webhookId: { type: string, format: uuid }
+        eventId: { type: string }
+        eventType: { type: string }
+        status: { type: string, enum: [pending, retrying, success, permanently_failed] }
+        httpStatusCode: { type: integer, nullable: true }
+        attemptCount: { type: integer }
+        firstAttemptedAt: { type: string, format: date-time, nullable: true }
+        lastAttemptedAt: { type: string, format: date-time, nullable: true }
+        permanentlyFailedAt: { type: string, format: date-time, nullable: true }
+        nextRetryAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    InboundChannelSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        endpointUrl: { type: string, description: Full inbound URL }
+        isActive: { type: boolean }
+        rateLimit: { type: integer }
+        lastEventAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    InboundChannelDetail:
+      allOf:
+        - $ref: '#/components/schemas/InboundChannelSummary'
+        - type: object
+          properties:
+            ipAllowlist: { type: array, items: { type: string }, nullable: true }
+            updatedAt: { type: string, format: date-time }
+
+    InboundChannelCreated:
+      allOf:
+        - $ref: '#/components/schemas/InboundChannelDetail'
+        - type: object
+          properties:
+            secret:
+              type: string
+              description: Plaintext signing secret — shown once only
+
+    CreateInboundChannelDto:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        slug:
+          type: string
+          pattern: '^[a-z0-9-]+$'
+          maxLength: 100
+          description: URL-safe identifier; must be unique
+        rateLimit: { type: integer, minimum: 1, maximum: 10000, default: 100 }
+        ipAllowlist:
+          type: array
+          items: { type: string }
+          nullable: true
+          description: CIDR ranges; null = allow all
+
+    UpdateInboundChannelDto:
+      type: object
+      properties:
+        name: { type: string }
+        rateLimit: { type: integer, minimum: 1, maximum: 10000 }
+        ipAllowlist: { type: array, items: { type: string }, nullable: true }
+        isActive: { type: boolean }
+
+    InboundEventLog:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        channelId: { type: string, format: uuid }
+        sourceIp: { type: string }
+        eventType: { type: string }
+        signatureValid: { type: boolean }
+        processingStatus: { type: string, enum: [success, failed, rejected, unhandled, duplicate] }
+        processingError: { type: string, nullable: true }
+        payloadSize: { type: integer, description: Bytes }
+        receivedAt: { type: string, format: date-time }
+
+    IntegrationSummary:
+      type: object
+      properties:
+        connectorType: { type: string, enum: [slack, zapier, woocommerce] }
+        displayName: { type: string }
+        description: { type: string }
+        logoUrl: { type: string }
+        isConnected: { type: boolean }
+        status: { type: string, enum: [connected, disconnected, error] }
+        lastConnectedAt: { type: string, format: date-time, nullable: true }
+
+    IntegrationDetail:
+      allOf:
+        - $ref: '#/components/schemas/IntegrationSummary'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            subscribedEvents: { type: array, items: { type: string } }
+            lastError: { type: string, nullable: true }
+            configFields:
+              type: object
+              description: Connector-specific config (sensitive values masked)
+              additionalProperties: true
+
+    ConnectIntegrationDto:
+      type: object
+      required: [name, subscribedEvents, config]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: User-given name for this integration instance
+        subscribedEvents:
+          type: array
+          items: { type: string }
+          minItems: 1
+        config:
+          type: object
+          description: |
+            Connector-specific configuration.
+            Slack: { webhookUrl: string, channel: string }
+            Zapier: { hookUrl: string }
+            WooCommerce: { siteUrl: string, consumerKey: string, consumerSecret: string }
+          additionalProperties: true
+
+    EventCatalogEntry:
+      type: object
+      properties:
+        eventType: { type: string }
+        version: { type: integer }
+        module: { type: string }
+        description: { type: string }
