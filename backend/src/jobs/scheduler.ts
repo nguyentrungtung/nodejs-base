@@ -43,6 +43,13 @@ export async function registerAllSchedulers(): Promise<void> {
     }
   });
 
+  createWorker(QUEUES.WEBHOOK, async (job) => {
+    if (job.name === 'webhook.deliver') {
+      const { webhookDeliverHandler } = await import('../modules/webhook/webhook.jobs');
+      await webhookDeliverHandler(job.data);
+    }
+  });
+
   logger.info('All scheduled jobs and workers registered');
 }
 

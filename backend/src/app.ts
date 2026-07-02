@@ -156,6 +156,10 @@ export function createApp(): Express {
   safeRegister(app, '/api/v1/admin/scheduled-jobs', './modules/queue/queue.routes', 'scheduledJobRouter');
   safeRegister(app, '/api/v1/admin/reports', './modules/queue/queue.routes', 'reportRouter');
 
+  // Webhooks — Outbound endpoints and event catalog
+  safeRegister(app, '/api/v1/webhooks', './modules/webhook/webhook.routes', 'webhookRouter');
+  safeRegister(app, '/api/v1/webhook-events', './modules/webhook/webhook.routes', 'webhookEventsRouter');
+
   // Bull Board — Visual queue dashboard (non-production or when BULL_BOARD_ENABLED=true)
   if (config.queue.driver === 'bullmq') {
     try {
@@ -214,6 +218,14 @@ export function createApp(): Express {
     registerAuthListeners();
   } catch {
     // auth listeners not yet implemented — skip
+  }
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { registerWebhookEventListeners } = require('./modules/webhook/webhook.events');
+    registerWebhookEventListeners();
+  } catch {
+    // webhook event listeners not yet implemented — skip
   }
 
   // Dev-only utilities (never exposed in production)

@@ -4,6 +4,7 @@ export const QUEUES = {
   LOW: 'low',
   EVENT_CALENDAR: 'event-calendar',
   LIFECYCLE: 'lifecycle',
+  WEBHOOK: 'webhook',
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -57,5 +58,13 @@ export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
     removeOnComplete: 30,
     removeOnFail: false,
     concurrency: 1,
+  },
+  [QUEUES.WEBHOOK]: {
+    attempts: 5,
+    timeout: 15_000,
+    backoff: { type: 'exponential', delay: 3_000 },
+    removeOnComplete: 100,
+    removeOnFail: false,
+    concurrency: 10,
   },
 } as const;
