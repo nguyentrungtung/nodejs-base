@@ -525,9 +525,9 @@ model WebhookEndpoint {
   fieldExclusions Json      @default("[]") @map("field_exclusions") @db.JsonB   // string[]
   createdBy       String    @map("created_by") @db.Uuid
   updatedBy       String    @map("updated_by") @db.Uuid
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
 
   subscriptions     WebhookSubscription[]
   deliveryAttempts  WebhookDeliveryAttempt[]
@@ -544,7 +544,7 @@ model WebhookSubscription {
   webhookId   String   @map("webhook_id") @db.Uuid
   eventType   String   @map("event_type") @db.VarChar(100)  // e.g., "order.confirmed"
   eventVersion Int     @default(1) @map("event_version")
-  createdAt   DateTime @default(now()) @map("created_at")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   webhook     WebhookEndpoint @relation(fields: [webhookId], references: [id], onDelete: Cascade)
 
@@ -564,12 +564,12 @@ model WebhookDeliveryAttempt {
   httpStatusCode       Int?      @map("http_status_code")
   responseBody         String?   @map("response_body") @db.Text       // first 1KB of response
   attemptCount         Int       @default(0) @map("attempt_count")
-  nextRetryAt          DateTime? @map("next_retry_at")
-  firstAttemptedAt     DateTime? @map("first_attempted_at")
-  lastAttemptedAt      DateTime? @map("last_attempted_at")
-  permanentlyFailedAt  DateTime? @map("permanently_failed_at")
-  createdAt            DateTime  @default(now()) @map("created_at")
-  updatedAt            DateTime  @updatedAt @map("updated_at")
+  nextRetryAt          DateTime? @map("next_retry_at") @db.Timestamptz
+  firstAttemptedAt     DateTime? @map("first_attempted_at") @db.Timestamptz
+  lastAttemptedAt      DateTime? @map("last_attempted_at") @db.Timestamptz
+  permanentlyFailedAt  DateTime? @map("permanently_failed_at") @db.Timestamptz
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   webhook  WebhookEndpoint @relation(fields: [webhookId], references: [id], onDelete: Cascade)
 
@@ -595,9 +595,9 @@ model WebhookInboundChannel {
   isActive            Boolean   @default(true) @map("is_active")
   createdBy           String    @map("created_by") @db.Uuid
   updatedBy           String    @map("updated_by") @db.Uuid
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz
 
   inboundLogs  WebhookInboundLog[]
   creator      User @relation("InboundChannelCreator", fields: [createdBy], references: [id])
@@ -617,7 +617,7 @@ model WebhookInboundLog {
   processingError   String?  @map("processing_error") @db.Text
   payloadSize       Int      @map("payload_size")          // bytes
   payloadHash       String   @map("payload_hash") @db.VarChar(64)  // SHA-256 for duplicate detection
-  receivedAt        DateTime @default(now()) @map("received_at")
+  receivedAt        DateTime @default(now()) @map("received_at") @db.Timestamptz
 
   channel  WebhookInboundChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
 
@@ -639,14 +639,14 @@ model IntegrationConnector {
   config            Json      @db.JsonB                          // encrypted connector-specific config
   status            String    @default("disconnected") @db.VarChar(20)
   lastError         String?   @map("last_error") @db.Text
-  lastConnectedAt   DateTime? @map("last_connected_at")
+  lastConnectedAt   DateTime? @map("last_connected_at") @db.Timestamptz
   subscribedEvents  Json      @default("[]") @map("subscribed_events") @db.JsonB  // string[]
   isActive          Boolean   @default(true) @map("is_active")
   createdBy         String    @map("created_by") @db.Uuid
   updatedBy         String    @map("updated_by") @db.Uuid
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
-  deletedAt         DateTime? @map("deleted_at")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
 
   creator  User @relation("IntegrationConnectorCreator", fields: [createdBy], references: [id])
   updater  User @relation("IntegrationConnectorUpdater", fields: [updatedBy], references: [id])
@@ -668,8 +668,8 @@ model WebhookEventCatalog {
   description String   @db.Text
   schemaJson  Json     @map("schema_json") @db.JsonB  // JSON Schema for the data field
   isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   @@map("tbl_webhook_event_catalog")
 }

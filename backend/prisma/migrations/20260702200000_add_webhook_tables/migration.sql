@@ -8,9 +8,9 @@ CREATE TABLE "tbl_webhook_endpoints" (
     "field_exclusions" JSONB NOT NULL DEFAULT '[]',
     "created_by" UUID NOT NULL,
     "updated_by" UUID NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-    "deleted_at" TIMESTAMP(3),
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ NOT NULL,
+    "deleted_at" TIMESTAMPTZ,
 
     CONSTRAINT "tbl_webhook_endpoints_pkey" PRIMARY KEY ("id")
 );
@@ -21,7 +21,7 @@ CREATE TABLE "tbl_webhook_subscriptions" (
     "webhook_id" UUID NOT NULL,
     "event_type" VARCHAR(100) NOT NULL,
     "event_version" INTEGER NOT NULL DEFAULT 1,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "tbl_webhook_subscriptions_pkey" PRIMARY KEY ("id")
 );
@@ -37,12 +37,12 @@ CREATE TABLE "tbl_webhook_delivery_attempts" (
     "http_status_code" INTEGER,
     "response_body" TEXT,
     "attempt_count" INTEGER NOT NULL DEFAULT 0,
-    "next_retry_at" TIMESTAMP(3),
-    "first_attempted_at" TIMESTAMP(3),
-    "last_attempted_at" TIMESTAMP(3),
-    "permanently_failed_at" TIMESTAMP(3),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+    "next_retry_at" TIMESTAMPTZ,
+    "first_attempted_at" TIMESTAMPTZ,
+    "last_attempted_at" TIMESTAMPTZ,
+    "permanently_failed_at" TIMESTAMPTZ,
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ NOT NULL,
 
     CONSTRAINT "tbl_webhook_delivery_attempts_pkey" PRIMARY KEY ("id")
 );
@@ -58,9 +58,9 @@ CREATE TABLE "tbl_webhook_inbound_channels" (
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_by" UUID NOT NULL,
     "updated_by" UUID NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-    "deleted_at" TIMESTAMP(3),
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ NOT NULL,
+    "deleted_at" TIMESTAMPTZ,
 
     CONSTRAINT "tbl_webhook_inbound_channels_pkey" PRIMARY KEY ("id")
 );
@@ -76,7 +76,7 @@ CREATE TABLE "tbl_webhook_inbound_logs" (
     "processing_error" TEXT,
     "payload_size" INTEGER NOT NULL,
     "payload_hash" VARCHAR(64) NOT NULL,
-    "received_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "received_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "tbl_webhook_inbound_logs_pkey" PRIMARY KEY ("id")
 );
@@ -89,14 +89,14 @@ CREATE TABLE "tbl_integration_connectors" (
     "config" JSONB NOT NULL,
     "status" VARCHAR(20) NOT NULL DEFAULT 'disconnected',
     "last_error" TEXT,
-    "last_connected_at" TIMESTAMP(3),
+    "last_connected_at" TIMESTAMPTZ,
     "subscribed_events" JSONB NOT NULL DEFAULT '[]',
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_by" UUID NOT NULL,
     "updated_by" UUID NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-    "deleted_at" TIMESTAMP(3),
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ NOT NULL,
+    "deleted_at" TIMESTAMPTZ,
 
     CONSTRAINT "tbl_integration_connectors_pkey" PRIMARY KEY ("id")
 );
@@ -110,8 +110,8 @@ CREATE TABLE "tbl_webhook_event_catalog" (
     "description" TEXT NOT NULL,
     "schema_json" JSONB NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ NOT NULL,
 
     CONSTRAINT "tbl_webhook_event_catalog_pkey" PRIMARY KEY ("id")
 );
