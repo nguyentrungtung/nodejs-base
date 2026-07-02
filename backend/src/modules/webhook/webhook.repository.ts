@@ -1,7 +1,7 @@
 import { prisma } from '@common/db/prisma';
-import { UwebhookSummary } from './webhook.types';
+import { WebhookEndpointDto } from './webhook.types';
 
-export async function findById(id: string): Promise<UwebhookSummary | null> {
+export async function findById(id: string): Promise<WebhookEndpointDto | null> {
   // TODO: implement
   return null;
 }
