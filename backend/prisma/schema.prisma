@@ -520,11 +520,11 @@ model WebhookEndpoint {
   id              String    @id @default(uuid()) @db.Uuid
   name            String    @db.VarChar(100)
   targetUrl       String    @map("target_url") @db.VarChar(2048)
-  signingSecret   String    @map("signing_secret") @db.VarChar(255)   // SHA-256 hash of actual secret
+  signingSecret   String    @map("signing_secret") @db.VarChar(255)   // stored as plaintext (not hash) — hashing breaks outbound HMAC signing; returned once on creation only
   isActive        Boolean   @default(true) @map("is_active")
   fieldExclusions Json      @default("[]") @map("field_exclusions") @db.JsonB   // string[]
-  createdBy       String    @map("created_by") @db.Uuid
-  updatedBy       String    @map("updated_by") @db.Uuid
+  createdBy       String    @map("created_by")
+  updatedBy       String    @map("updated_by")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
@@ -593,8 +593,8 @@ model WebhookInboundChannel {
   rateLimit           Int       @default(100) @map("rate_limit_per_minute")
   ipAllowlist         Json?     @map("ip_allowlist") @db.JsonB            // string[] of CIDR ranges, null = allow all
   isActive            Boolean   @default(true) @map("is_active")
-  createdBy           String    @map("created_by") @db.Uuid
-  updatedBy           String    @map("updated_by") @db.Uuid
+  createdBy           String    @map("created_by")
+  updatedBy           String    @map("updated_by")
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt           DateTime? @map("deleted_at") @db.Timestamptz
@@ -642,8 +642,8 @@ model IntegrationConnector {
   lastConnectedAt   DateTime? @map("last_connected_at") @db.Timestamptz
   subscribedEvents  Json      @default("[]") @map("subscribed_events") @db.JsonB  // string[]
   isActive          Boolean   @default(true) @map("is_active")
-  createdBy         String    @map("created_by") @db.Uuid
-  updatedBy         String    @map("updated_by") @db.Uuid
+  createdBy         String    @map("created_by")
+  updatedBy         String    @map("updated_by")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz

@@ -39,6 +39,13 @@ export interface WebhookDeliverPayload {
   data: Record<string, unknown>;
 }
 
+export interface IntegrationDeliverPayload {
+  connectorId: string;
+  connectorType: string;
+  eventType: string;
+  data: Record<string, unknown>;
+}
+
 export interface InboundEventHandler {
   handle(channelId: string, payload: Record<string, unknown>): Promise<void>;
 }

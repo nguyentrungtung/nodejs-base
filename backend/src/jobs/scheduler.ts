@@ -29,6 +29,10 @@ export async function registerAllSchedulers(): Promise<void> {
       const { runMaintenanceCleanup } = await import('./handlers/maintenance.handler');
       await runMaintenanceCleanup();
     }
+    if (job.name === 'webhook.cleanup-deliveries') {
+      const { cleanupWebhookDeliveries } = await import('./handlers/webhook-cleanup.handler');
+      await cleanupWebhookDeliveries();
+    }
     // Generic shell script runner: jobData = { scriptPath, args?, timeoutMs? }
     if (job.name === 'shell.execute-script') {
       const { runShellScript } = await import('./handlers/shell-script.handler');
@@ -47,6 +51,10 @@ export async function registerAllSchedulers(): Promise<void> {
     if (job.name === 'webhook.deliver') {
       const { webhookDeliverHandler } = await import('../modules/webhook/webhook.jobs');
       await webhookDeliverHandler(job.data);
+    }
+    if (job.name === 'integration.deliver') {
+      const { integrationDeliverHandler } = await import('../modules/webhook/webhook.jobs');
+      await integrationDeliverHandler(job.data);
     }
   });
 

@@ -3,7 +3,6 @@
  * Business logic for webhook delivery: envelope building, field exclusions, HMAC signing.
  */
 import crypto from 'node:crypto';
-import { nanoid } from 'nanoid';
 import { sendWebhookRequest } from './webhook-http.adapter';
 import type { DeliveryResult } from './webhook.types';
 import { logger } from '@common/logger/logger';
@@ -29,18 +28,19 @@ export function applyFieldExclusions(
   return result;
 }
 
-/** Build the versioned payload envelope. */
+/** Build the versioned payload envelope. eventId is the stable ID originated at dispatch time — same in DB log and in consumer payload for dedup. */
 export function buildEnvelope(
   eventType: string,
   version: number,
   data: Record<string, unknown>,
   exclusions: string[],
+  eventId: string,
 ): Record<string, unknown> {
   const cleaned = applyFieldExclusions(data, exclusions);
   return {
     event: eventType,
     version,
-    id: nanoid(),
+    id: eventId,
     timestamp: new Date().toISOString(),
     data: cleaned,
   };
@@ -61,6 +61,8 @@ export async function deliverWebhook(params: {
   signingSecret: string;
   eventType: string;
   eventVersion: number;
+  /** Stable event ID from dispatch — stored in DB log and sent in payload for consumer dedup */
+  eventId: string;
   data: Record<string, unknown>;
   fieldExclusions: string[];
 }): Promise<DeliveryResult> {
@@ -69,6 +71,7 @@ export async function deliverWebhook(params: {
     params.eventVersion,
     params.data,
     params.fieldExclusions,
+    params.eventId,
   );
 
   const payloadJson = JSON.stringify(envelope);
