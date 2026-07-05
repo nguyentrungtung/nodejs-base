@@ -39,10 +39,18 @@ const envSchema = z.object({
   // Queue
   QUEUE_DRIVER: z.enum(['bullmq', 'memory']).default('bullmq'),
 
+  // Shell script runner — off by default; requires explicit opt-in per environment
+  SHELL_SCRIPT_ENABLED: z.string().default('false').transform((v) => v === 'true'),
+  // Absolute path to the directory that shell scripts must reside in
+  SCRIPTS_BASE_DIR: z.string().default('./scripts/scheduled'),
+
   // Rate limiting
   RATE_LIMIT_AUTH_MAX: z.string().default('10').transform(Number),
   RATE_LIMIT_PUBLIC_MAX: z.string().default('100').transform(Number),
   RATE_LIMIT_AUTHENTICATED_MAX: z.string().default('500').transform(Number),
+
+  // Webhook & Integration Platform
+  WEBHOOK_ENCRYPTION_KEY: z.string().optional(), // 32-byte hex for AES-256-GCM connector config encryption
 
   // OAuth
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -108,10 +116,19 @@ export const config = {
     driver: parsed.data.QUEUE_DRIVER,
   },
 
+  shellScript: {
+    enabled: parsed.data.SHELL_SCRIPT_ENABLED,
+    baseDir: parsed.data.SCRIPTS_BASE_DIR,
+  },
+
   rateLimit: {
     auth: { max: parsed.data.RATE_LIMIT_AUTH_MAX, windowMs: 60_000 },
     public: { max: parsed.data.RATE_LIMIT_PUBLIC_MAX, windowMs: 60_000 },
     authenticated: { max: parsed.data.RATE_LIMIT_AUTHENTICATED_MAX, windowMs: 60_000 },
+  },
+
+  webhook: {
+    encryptionKey: parsed.data.WEBHOOK_ENCRYPTION_KEY ?? '',
   },
 
   oauth: {
