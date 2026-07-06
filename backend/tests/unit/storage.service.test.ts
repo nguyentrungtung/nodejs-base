@@ -20,7 +20,8 @@ jest.mock('../../src/modules/storage/storage.repository', () => ({
 }));
 
 jest.mock('../../src/modules/settings/index', () => ({
-  getSetting: jest.fn().mockResolvedValue(0),
+  getSetting: jest.fn().mockResolvedValue(null),
+  findByKey: jest.fn().mockResolvedValue(null), // null = quota not set = unlimited
 }));
 
 jest.mock('../../src/modules/user/index', () => ({
@@ -337,15 +338,13 @@ describe('StorageService', () => {
       expect(mockFindFiles).toHaveBeenCalledWith(expect.objectContaining({ mimeType: 'image/' }));
     });
 
-    it('filters out images post-query when category=document', async () => {
-      const pdf = makeFile({ mimeType: 'application/pdf' });
-      const img = makeFile({ id: 'img-1', mimeType: 'image/jpeg' });
-      mockFindFiles.mockResolvedValue(makeListResult([pdf, img]));
+    it('passes category=document to repository (NOT filter applied in DB)', async () => {
+      // document filter now lives in repository; service just proxies the category param
+      mockFindFiles.mockResolvedValue(makeListResult([]));
 
-      const result = await listFiles({ page: 1, size: 20, category: 'document' });
+      await listFiles({ page: 1, size: 20, category: 'document' });
 
-      expect(result.data).toHaveLength(1);
-      expect(result.data[0].mimeType).toBe('application/pdf');
+      expect(mockFindFiles).toHaveBeenCalledWith(expect.objectContaining({ category: 'document' }));
     });
 
     it('passes folderId filter to repository', async () => {

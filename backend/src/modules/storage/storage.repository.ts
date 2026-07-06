@@ -66,30 +66,42 @@ export async function findFiles(params: {
   size: number;
   search?: string;
   mimeType?: string;
+  category?: string;
   folderId?: string | null;
   cursor?: string;
 }): Promise<{ data: FileMeta[]; total: number; nextCursor: string | null }> {
-  const { page, size, search, mimeType, folderId, cursor } = params;
-  const where: Record<string, unknown> = { deletedAt: null };
+  const { page, size, search, mimeType, category, folderId, cursor } = params;
+  const where: Parameters<typeof prisma.file.findMany>[0]['where'] = { deletedAt: null };
 
   if (search) {
-    where['originalName'] = { contains: search, mode: 'insensitive' };
-  }
-  if (mimeType) {
-    where['mimeType'] = { startsWith: mimeType };
-  }
-  if (folderId !== undefined) {
-    where['folderId'] = folderId;
+    where!['originalName'] = { contains: search, mode: 'insensitive' };
   }
 
-  const take = size + 1; // fetch one extra to determine nextCursor
+  // MIME category filter — push to DB to keep total/cursor accurate
+  if (category === 'document') {
+    // document = everything that is NOT image, video, or audio
+    where!['AND'] = [
+      { NOT: { mimeType: { startsWith: 'image/' } } },
+      { NOT: { mimeType: { startsWith: 'video/' } } },
+      { NOT: { mimeType: { startsWith: 'audio/' } } },
+    ];
+  } else if (mimeType) {
+    where!['mimeType'] = { startsWith: mimeType };
+  }
+
+  if (folderId !== undefined) {
+    where!['folderId'] = folderId;
+  }
+
+  const take = size + 1; // fetch one extra to determine if there is a next page
 
   const [data, total] = await Promise.all([
     prisma.file.findMany({
-      where: cursor
-        ? { ...where, id: { gt: cursor } }
-        : where,
-      skip: cursor ? 0 : (page - 1) * size,
+      where,
+      // Prisma cursor pagination: positions the window AFTER the cursor item (skip=1)
+      ...(cursor
+        ? { cursor: { id: cursor }, skip: 1 }
+        : { skip: (page - 1) * size }),
       take,
       orderBy: { createdAt: 'desc' },
       include: fileInclude,
@@ -99,8 +111,8 @@ export async function findFiles(params: {
 
   let nextCursor: string | null = null;
   if (data.length > size) {
-    const lastItem = data.pop();
-    nextCursor = lastItem?.id ?? null;
+    data.pop(); // discard the lookahead item
+    nextCursor = data[data.length - 1]?.id ?? null; // cursor = last item of current page
   }
 
   return { data: data.map(mapFile), total, nextCursor };

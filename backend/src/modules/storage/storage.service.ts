@@ -7,7 +7,7 @@ import { config } from '@config/env.config';
 import { generateThumbnail } from '@common/utils/file.util';
 import { eventBus } from '@common/events/mitt-event-bus';
 import { getUserStorageUsed } from '../user';
-import { getSetting } from '../settings';
+import { findByKey as findSettingByKey } from '../settings';
 
 const ALLOWED_MIME_TYPES = new Set([
   // Images
@@ -62,8 +62,8 @@ export async function uploadFile(
     );
   }
 
-  // Quota check
-  const quotaSetting = await getSetting('storage.default_quota_bytes');
+  // Quota check — findByKey returns null when not seeded; 0 means unlimited
+  const quotaSetting = await findSettingByKey('storage.default_quota_bytes');
   const globalQuota = quotaSetting ? Number(quotaSetting.value) : 0;
   if (globalQuota > 0) {
     const used = await getUserStorageUsed(uploadedBy);
@@ -126,38 +126,23 @@ export async function listFiles(params: {
   folderId?: string | null;
   cursor?: string;
 }) {
-  let mimeType: string | undefined;
-  if (params.category === 'image') {
-    mimeType = 'image/';
-  } else if (params.category === 'document') {
-    // handled differently — pass no mimeType prefix, filter in repo by non-image types
-    // For simplicity, repo supports startsWith — so document filtering done in service
-  }
-
+  // Map category to mimeType prefix for image/video/audio;
+  // for 'document' and 'all', pass category directly so the repository applies the correct filter.
   const mimePrefix =
     params.category === 'image' ? 'image/' :
     params.category === 'video' ? 'video/' :
     params.category === 'audio' ? 'audio/' :
     undefined;
 
-  const result = await storageRepo.findFiles({
+  return storageRepo.findFiles({
     page: params.page,
     size: params.size,
     search: params.search,
     mimeType: mimePrefix,
+    category: params.category,
     folderId: params.folderId,
     cursor: params.cursor,
   });
-
-  // document = everything that is not image/video/audio
-  if (params.category === 'document') {
-    const filtered = result.data.filter(
-      (f) => !f.mimeType.startsWith('image/') && !f.mimeType.startsWith('video/') && !f.mimeType.startsWith('audio/')
-    );
-    return { data: filtered, total: filtered.length, nextCursor: null };
-  }
-
-  return result;
 }
 
 export async function getFileMeta(id: string) {

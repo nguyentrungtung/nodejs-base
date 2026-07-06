@@ -81,7 +81,7 @@ export async function getFolderDepth(id: string): Promise<number> {
   let lookupId: string = id;
   for (;;) {
     if (depth > MAX_FOLDER_DEPTH) {
-      throw new UnprocessableException('FOLDER_DEPTH_EXCEEDED', `Folder hierarchy exceeds maximum depth of ${MAX_FOLDER_DEPTH}`);
+      throw new UnprocessableException(`Folder hierarchy exceeds maximum depth of ${MAX_FOLDER_DEPTH}`);
     }
     const row: { parentId: string | null } | null = await prisma.folder.findFirst({
       where: { id: lookupId, deletedAt: null },
