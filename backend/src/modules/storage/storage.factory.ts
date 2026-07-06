@@ -46,7 +46,14 @@ async function buildAdapter(): Promise<FileStorage> {
   }
 
   if (provider === 'gcs') {
-    return new GcsFileStorageAdapter();
+    const gcsBucket = (await readStorageSetting('storage.gcs_bucket')) || config.storage.gcsBucket;
+    const gcsProjectId = (await readStorageSetting('storage.gcs_project_id')) || config.storage.gcsProjectId || '';
+    const gcsKeyPath = (await readStorageSetting('storage.gcs_key_path')) || config.storage.googleApplicationCredentials || '';
+    return new GcsFileStorageAdapter({
+      bucket: gcsBucket,
+      projectId: gcsProjectId || undefined,
+      keyFilename: gcsKeyPath || undefined,
+    });
   }
 
   return new LocalFileStorageAdapter(config.storage.uploadDir, config.storage.baseUrl);
@@ -80,6 +87,15 @@ export async function getStorageAdapterForProvider(provider: string): Promise<Fi
       secretKey: secretKey || undefined,
     });
   }
-  if (provider === 'gcs') return new GcsFileStorageAdapter();
+  if (provider === 'gcs') {
+    const gcsBucket = (await readStorageSetting('storage.gcs_bucket')) || config.storage.gcsBucket;
+    const gcsProjectId = (await readStorageSetting('storage.gcs_project_id')) || config.storage.gcsProjectId || '';
+    const gcsKeyPath = (await readStorageSetting('storage.gcs_key_path')) || config.storage.googleApplicationCredentials || '';
+    return new GcsFileStorageAdapter({
+      bucket: gcsBucket,
+      projectId: gcsProjectId || undefined,
+      keyFilename: gcsKeyPath || undefined,
+    });
+  }
   return new LocalFileStorageAdapter(config.storage.uploadDir, config.storage.baseUrl);
 }

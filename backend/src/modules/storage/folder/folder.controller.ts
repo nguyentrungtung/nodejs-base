@@ -54,3 +54,13 @@ export async function getFolderAncestors(req: Request, res: Response, next: Next
     next(e);
   }
 }
+
+export async function moveFolder(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { targetParentId } = req.body as { targetParentId: string | null };
+    const folder = await folderService.moveFolder(req.params.id!, { targetParentId });
+    res.json(success(folder));
+  } catch (e) {
+    next(e);
+  }
+}

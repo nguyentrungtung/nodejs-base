@@ -80,3 +80,20 @@ export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 export type UpdateStatusDto = z.infer<typeof updateStatusSchema>;
 export type AdminCreateUserDto = z.infer<typeof adminCreateUserSchema>;
 export type AdminUpdateUserDto = z.infer<typeof adminUpdateUserSchema>;
+
+export const confirmTotpSchema = z.object({
+  setupToken: z.string().min(1),
+  totpCode: z.string().min(6).max(8),
+});
+
+export const disableTotpSchema = z.object({
+  totpCode: z.string().min(6).max(8),
+});
+
+export const regenerateTotpSchema = z.object({
+  totpCode: z.string().min(6).max(8),
+});
+
+export type ConfirmTotpDto = z.infer<typeof confirmTotpSchema>;
+export type DisableTotpDto = z.infer<typeof disableTotpSchema>;
+export type RegenerateTotpDto = z.infer<typeof regenerateTotpSchema>;

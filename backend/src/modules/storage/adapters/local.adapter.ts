@@ -36,4 +36,9 @@ export class LocalFileStorageAdapter implements FileStorage {
   getUrl(storagePath: string): string {
     return `${this.baseUrl}/uploads/${storagePath}`;
   }
+
+  async generatePresignedUrl(storagePath: string, _expiresInSeconds: number): Promise<string> {
+    // Local files are always publicly accessible via direct URL
+    return this.getUrl(storagePath);
+  }
 }

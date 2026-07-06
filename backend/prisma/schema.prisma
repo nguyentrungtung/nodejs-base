@@ -35,11 +35,13 @@ model User {
   ranking       String?   @map("ranking")
   points        Int       @default(0) @map("points")
   avatarFileId  String?   @map("avatar_file_id")
-  avatarUrl     String?   @map("avatar_url")
-  locale        String    @default("en") @map("locale")
-  timezone      String    @default("UTC") @map("timezone")
+  avatarUrl          String?   @map("avatar_url")
+  storageUsedBytes   BigInt?   @default(0) @map("storage_used_bytes")
+  locale             String    @default("en") @map("locale")
+  timezone           String    @default("UTC") @map("timezone")
   status        String    @default("active") @map("status")
   emailVerified Boolean   @default(false) @map("email_verified")
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamptz
   lastLoginAt   DateTime? @map("last_login_at") @db.Timestamptz
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -55,8 +57,11 @@ model User {
   auditLogs                 AuditLog[]
   notifications             Notification[]
   notificationPrefs         NotificationPreference[]
+  deviceTokens              DeviceToken[]
   avatarFile                File?               @relation("UserAvatar", fields: [avatarFileId], references: [id])
   oauthProviders            OAuthProvider[]
+  totpSecret                UserTotpSecret?
+  loginAttempts             LoginAttempt[]
   events                    Event[]
   eventNotificationSetting  EventNotificationSetting?
   eventNotifications        EventNotification[]
@@ -66,6 +71,7 @@ model User {
   inboundChannelsUpdated    WebhookInboundChannel[]    @relation("InboundChannelUpdater")
   integrationConnectorsCreated IntegrationConnector[]  @relation("IntegrationConnectorCreator")
   integrationConnectorsUpdated IntegrationConnector[]  @relation("IntegrationConnectorUpdater")
+  fileShareLinks            FileShareLink[]            @relation("ShareLinkCreator")
 
   @@index([email])
   @@index([status])
@@ -215,6 +221,53 @@ model EmailVerification {
 }
 
 // ─────────────────────────────────────────────────────────
+// TWO-FACTOR AUTHENTICATION (TOTP)
+// ─────────────────────────────────────────────────────────
+
+model UserTotpSecret {
+  id        String    @id @default(uuid()) @map("id")
+  userId    String    @unique @map("user_id")
+  secret    String    @map("secret") @db.VarChar(500)
+  enabled   Boolean   @default(false) @map("enabled")
+  enabledAt DateTime? @map("enabled_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  backupCodes TotpBackupCode[]
+
+  @@index([userId])
+  @@map("tbl_user_totp_secrets")
+}
+
+model TotpBackupCode {
+  id       String    @id @default(uuid()) @map("id")
+  totpId   String    @map("totp_id")
+  userId   String    @map("user_id")
+  codeHash String    @map("code_hash") @db.VarChar(64)
+  usedAt   DateTime? @map("used_at") @db.Timestamptz
+
+  totp UserTotpSecret @relation(fields: [totpId], references: [id], onDelete: Cascade)
+
+  @@index([totpId])
+  @@index([userId])
+  @@map("tbl_totp_backup_codes")
+}
+
+model LoginAttempt {
+  id        String   @id @default(uuid()) @map("id")
+  userId    String   @map("user_id")
+  ipAddress String   @map("ip_address") @db.VarChar(45)
+  success   Boolean  @map("success")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("tbl_login_attempts")
+}
+
+// ─────────────────────────────────────────────────────────
 // DYNAMIC SETTINGS
 // ─────────────────────────────────────────────────────────
 
@@ -243,6 +296,8 @@ model Folder {
   id        String    @id @default(uuid()) @map("id")
   name      String    @map("name")
   parentId  String?   @map("parent_id")
+  createdBy String?   @map("created_by")
+  updatedBy String?   @map("updated_by")
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
@@ -257,27 +312,48 @@ model Folder {
 }
 
 model File {
-  id           String    @id @default(uuid()) @map("id")
-  originalName String    @map("original_name")
-  storagePath  String    @map("storage_path")
-  publicUrl    String?   @map("public_url")
-  mimeType     String    @map("mime_type")
-  sizeBytes    Int       @map("size_bytes")
-  provider     String    @map("provider")
-  uploadedBy   String    @map("uploaded_by")
-  folderId     String?   @map("folder_id")
-  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  id            String    @id @default(uuid()) @map("id")
+  originalName  String    @map("original_name")
+  storagePath   String    @map("storage_path")
+  publicUrl     String?   @map("public_url")
+  mimeType      String    @map("mime_type")
+  sizeBytes     Int       @map("size_bytes")
+  provider      String    @map("provider")
+  uploadedBy    String    @map("uploaded_by")
+  folderId      String?   @map("folder_id")
+  thumbnailPath String?   @map("thumbnail_path")
+  thumbnailUrl  String?   @map("thumbnail_url")
+  updatedBy     String?   @map("updated_by")
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  uploader  User    @relation("UserUploadedFiles", fields: [uploadedBy], references: [id])
-  avatarFor User[]  @relation("UserAvatar")
-  folder    Folder? @relation("FolderFiles", fields: [folderId], references: [id])
+  uploader   User    @relation("UserUploadedFiles", fields: [uploadedBy], references: [id])
+  avatarFor  User[]  @relation("UserAvatar")
+  folder     Folder? @relation("FolderFiles", fields: [folderId], references: [id])
+  shareLinks FileShareLink[]
 
   @@index([uploadedBy])
   @@index([mimeType])
   @@index([folderId])
   @@map("tbl_files")
+}
+
+model FileShareLink {
+  id        String    @id @default(uuid()) @map("id")
+  fileId    String    @map("file_id")
+  token     String    @unique @map("token") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  createdBy String    @map("created_by")
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  file    File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  creator User @relation("ShareLinkCreator", fields: [createdBy], references: [id])
+
+  @@index([token])
+  @@index([fileId])
+  @@map("tbl_file_share_links")
 }
 
 // ─────────────────────────────────────────────────────────
@@ -312,22 +388,25 @@ model AuditLog {
 // ─────────────────────────────────────────────────────────
 
 model Notification {
-  id        String    @id @default(uuid()) @map("id")
-  userId    String    @map("user_id")
-  type      String    @map("type")
-  title     String    @map("title")
-  body      String    @map("body")
-  payload   Json?     @map("payload")
-  channel   String    @map("channel")
-  readAt    DateTime? @map("read_at") @db.Timestamptz
-  sentAt    DateTime? @map("sent_at") @db.Timestamptz
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  id               String    @id @default(uuid()) @map("id")
+  userId           String    @map("user_id")
+  type             String    @map("type")
+  title            String    @map("title")
+  body             String    @map("body")
+  payload          Json?     @map("payload")
+  channel          String    @map("channel")
+  deduplicationKey String?   @map("deduplication_key") @db.VarChar(255)
+  readAt           DateTime? @map("read_at") @db.Timestamptz
+  sentAt           DateTime? @map("sent_at") @db.Timestamptz
+  errorMessage     String?   @map("error_message") @db.VarChar(1000)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([readAt])
   @@index([createdAt])
+  @@index([userId, type, deduplicationKey, channel, createdAt])
   @@map("tbl_notifications")
 }
 
@@ -343,6 +422,46 @@ model NotificationPreference {
   @@unique([userId, channel, type])
   @@index([userId])
   @@map("tbl_notification_preferences")
+}
+
+model DeviceToken {
+  id        String   @id @default(uuid()) @map("id")
+  userId    String   @map("user_id")
+  token     String   @unique @map("token") @db.VarChar(512)
+  platform  String   @map("platform") @db.VarChar(20)
+  deviceId  String?  @map("device_id") @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy String?  @map("created_by")
+  updatedBy String?  @map("updated_by")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("tbl_device_tokens")
+}
+
+model BroadcastNotification {
+  id             String    @id @default(uuid()) @map("id")
+  title          String    @map("title")
+  body           String    @map("body")
+  channels       String[]  @map("channels")
+  targetScope    String    @map("target_scope") @db.VarChar(20)
+  targetRoleId   String?   @map("target_role_id")
+  type           String    @map("type") @db.VarChar(100)
+  status         String    @default("pending") @map("status") @db.VarChar(20)
+  recipientCount Int?      @map("recipient_count")
+  sentCount      Int       @default(0) @map("sent_count")
+  startedAt      DateTime? @map("started_at") @db.Timestamptz
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?   @map("created_by")
+  updatedBy      String?   @map("updated_by")
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("tbl_broadcast_notifications")
 }
 
 // ─────────────────────────────────────────────────────────
@@ -473,7 +592,9 @@ model ScheduledJob {
   queueName      String    @map("queue_name")
   jobName        String    @map("job_name")
   jobData        Json      @default("{}") @map("job_data")
+  maxAttempts    Int       @default(3) @map("max_attempts")
   enabled        Boolean   @default(true) @map("enabled")
+  isSystem       Boolean   @default(false) @map("is_system")
   description    String?   @map("description")
   lastRunAt      DateTime? @map("last_run_at") @db.Timestamptz
   lastRunSuccess Boolean?  @map("last_run_success")
@@ -484,9 +605,29 @@ model ScheduledJob {
   createdBy      String?   @map("created_by")
   updatedBy      String?   @map("updated_by")
 
+  executionLogs  JobExecutionLog[]
+
   @@index([enabled])
   @@index([queueName])
+  @@index([isSystem])
   @@map("tbl_scheduled_jobs")
+}
+
+model JobExecutionLog {
+  id             String       @id @default(uuid()) @map("id")
+  scheduledJobId String       @map("scheduled_job_id")
+  scheduledJob   ScheduledJob @relation(fields: [scheduledJobId], references: [id], onDelete: Cascade)
+  startedAt      DateTime     @map("started_at") @db.Timestamptz
+  finishedAt     DateTime?    @map("finished_at") @db.Timestamptz
+  durationMs     Int?         @map("duration_ms")
+  success        Boolean      @map("success")
+  errorMessage   String?      @map("error_message") @db.Text
+  triggeredBy    String       @default("scheduled") @map("triggered_by")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([scheduledJobId, startedAt(sort: Desc)])
+  @@index([startedAt])
+  @@map("tbl_job_execution_logs")
 }
 
 model JobReport {

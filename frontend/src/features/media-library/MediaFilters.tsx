@@ -47,9 +47,11 @@ export function MediaFilters({
 
       <Tabs value={category} onValueChange={(v: string) => onCategoryChange(v as FileCategory)}>
         <TabsList className="h-8">
-          <TabsTrigger value="all" className="text-xs px-3">{t('ui.media.filterAll')}</TabsTrigger>
-          <TabsTrigger value="image" className="text-xs px-3">{t('ui.media.filterImages')}</TabsTrigger>
-          <TabsTrigger value="document" className="text-xs px-3">{t('ui.media.filterDocuments')}</TabsTrigger>
+          <TabsTrigger value="all" className="text-xs px-3">{t('ui.media.filterAll', 'Tất cả')}</TabsTrigger>
+          <TabsTrigger value="image" className="text-xs px-3">{t('ui.media.filterImages', 'Ảnh')}</TabsTrigger>
+          <TabsTrigger value="video" className="text-xs px-3">{t('ui.media.filterVideos', 'Video')}</TabsTrigger>
+          <TabsTrigger value="audio" className="text-xs px-3">{t('ui.media.filterAudio', 'Audio')}</TabsTrigger>
+          <TabsTrigger value="document" className="text-xs px-3">{t('ui.media.filterDocuments', 'Tài liệu')}</TabsTrigger>
         </TabsList>
       </Tabs>
 

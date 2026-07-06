@@ -61,7 +61,7 @@ function FileRow({ file }: { file: FileMeta }) {
 
   return (
     <>
-      <tr className="group border-b border-gray-100 hover:bg-gray-50 transition-colors">
+      <tr className="group border-b border-border hover:bg-muted/50 transition-colors">
         <td className="py-2 px-3">
           <div className="flex items-center gap-2">
             <MimeIcon mimeType={file.mimeType} />
@@ -77,16 +77,16 @@ function FileRow({ file }: { file: FileMeta }) {
             )}
           </div>
         </td>
-        <td className="py-2 px-3 text-sm text-gray-500 whitespace-nowrap">{formatBytes(file.sizeBytes)}</td>
-        <td className="py-2 px-3 text-sm text-gray-500 whitespace-nowrap">{formatDateTime(file.createdAt)}</td>
-        <td className="py-2 px-3 text-sm text-gray-500">
+        <td className="py-2 px-3 text-sm text-muted-foreground whitespace-nowrap">{formatBytes(file.sizeBytes)}</td>
+        <td className="py-2 px-3 text-sm text-muted-foreground whitespace-nowrap">{formatDateTime(file.createdAt)}</td>
+        <td className="py-2 px-3 text-sm text-muted-foreground">
           {file.folderName ? (
             <span className="flex items-center gap-1 text-blue-500">
               <Folder size={12} />
               <span className="truncate max-w-[120px]" title={file.folderName}>{file.folderName}</span>
             </span>
           ) : (
-            <span className="text-gray-300">—</span>
+            <span className="text-muted-foreground/30">—</span>
           )}
         </td>
         <td className="py-2 px-3 text-right">
@@ -152,7 +152,7 @@ export function MediaList({ files, isLoading }: Props) {
     return (
       <div className="flex flex-col gap-2">
         {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="h-9 bg-gray-100 animate-pulse rounded" />
+          <div key={i} className="h-9 bg-muted animate-pulse rounded" />
         ))}
       </div>
     );
@@ -160,7 +160,7 @@ export function MediaList({ files, isLoading }: Props) {
 
   if (files.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+      <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
         <p className="text-sm">{t('ui.users.emptyMessage')}</p>
       </div>
     );
@@ -170,7 +170,7 @@ export function MediaList({ files, isLoading }: Props) {
     <div className="overflow-x-auto">
       <table className="w-full text-left">
         <thead>
-          <tr className="border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wide">
+          <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
             <th className="py-2 px-3 font-medium">Tên file</th>
             <th className="py-2 px-3 font-medium">Kích thước</th>
             <th className="py-2 px-3 font-medium">Ngày &amp; giờ tải lên</th>

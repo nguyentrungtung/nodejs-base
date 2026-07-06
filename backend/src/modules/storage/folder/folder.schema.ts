@@ -19,5 +19,10 @@ export const updateFolderSchema = z.object({
     .refine((v) => !v.includes('/') && !v.includes('\\'), 'Folder name cannot contain slashes'),
 });
 
+export const moveFolderSchema = z.object({
+  targetParentId: z.string().uuid('Invalid target parent folder ID').nullable(),
+});
+
 export type CreateFolderDto = z.infer<typeof createFolderSchema>;
 export type UpdateFolderDto = z.infer<typeof updateFolderSchema>;
+export type MoveFolderDto = z.infer<typeof moveFolderSchema>;

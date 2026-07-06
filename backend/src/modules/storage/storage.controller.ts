@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as storageService from './storage.service';
+import * as shareService from './share.service';
 import { success } from '@common/utils/response.util';
 
 export async function listFiles(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -8,21 +9,32 @@ export async function listFiles(req: Request, res: Response, next: NextFunction)
     const size = Math.min(100, Math.max(1, parseInt(String(req.query['size'] ?? '20'), 10)));
     const search = req.query['search'] ? String(req.query['search']) : undefined;
     const category = req.query['category'] ? String(req.query['category']) : undefined;
+    const cursor = req.query['cursor'] ? String(req.query['cursor']) : undefined;
     const folderIdParam = req.query['folderId'];
     const folderId =
       folderIdParam === 'null' ? null
       : folderIdParam !== undefined ? String(folderIdParam)
       : undefined;
 
-    const result = await storageService.listFiles({ page, size, search, category, folderId });
+    const result = await storageService.listFiles({ page, size, search, category, folderId, cursor });
     res.json(
       success(result.data, {
         page,
         size,
         total: result.total,
         totalPages: Math.ceil(result.total / size),
+        nextCursor: result.nextCursor,
       })
     );
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function getStorageStats(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const stats = await storageService.getStorageStats();
+    res.json(success(stats));
   } catch (e) {
     next(e);
   }
@@ -69,6 +81,72 @@ export async function deleteFile(req: Request, res: Response, next: NextFunction
   try {
     await storageService.deleteFile(req.params.id!);
     res.status(204).send();
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function bulkDeleteFiles(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { ids } = req.body as { ids: string[] };
+    if (!Array.isArray(ids) || ids.length === 0) {
+      res.status(400).json({ success: false, message: 'ids must be a non-empty array' });
+      return;
+    }
+    const result = await storageService.bulkDeleteFiles(ids);
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function bulkMoveFiles(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { ids, folderId } = req.body as { ids: string[]; folderId: string | null };
+    if (!Array.isArray(ids) || ids.length === 0) {
+      res.status(400).json({ success: false, message: 'ids must be a non-empty array' });
+      return;
+    }
+    const result = await storageService.bulkMoveFiles(ids, folderId ?? null);
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function getPresignedUrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const ttl = req.query['ttl'] ? Math.min(86400, Math.max(60, parseInt(String(req.query['ttl']), 10))) : 3600;
+    const result = await storageService.getPresignedUrl(req.params.id!, ttl);
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function createShareLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { expiryDays } = req.body as { expiryDays?: number };
+    const result = await shareService.createShareLink(req.params.id!, req.user!.sub, expiryDays);
+    res.status(201).json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function revokeShareLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    await shareService.revokeShareLink(req.params.id!, req.params.token!);
+    res.status(204).send();
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function resolveShareLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const redirectUrl = await shareService.resolveShareLink(req.params.token!);
+    res.redirect(302, redirectUrl);
   } catch (e) {
     next(e);
   }

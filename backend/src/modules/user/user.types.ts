@@ -1,3 +1,8 @@
+export type UserContactInfo = {
+  email: string;
+  phone: string | null;
+};
+
 export type UserSummary = {
   id: string;
   email: string;

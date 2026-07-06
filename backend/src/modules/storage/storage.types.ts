@@ -2,6 +2,7 @@ export interface FileStorage {
   upload(buffer: Buffer, meta: UploadMeta): Promise<StoredFile>;
   delete(storagePath: string): Promise<void>;
   getUrl(storagePath: string): string;
+  generatePresignedUrl(storagePath: string, expiresInSeconds: number): Promise<string>;
 }
 
 export type UploadMeta = {
@@ -15,6 +16,8 @@ export type StoredFile = {
   storagePath: string;
   publicUrl: string | null;
   provider: string;
+  thumbnailPath?: string;
+  thumbnailUrl?: string;
 };
 
 export type FileMeta = {
@@ -28,5 +31,7 @@ export type FileMeta = {
   uploadedBy: string;
   folderId: string | null;
   folderName: string | null;
+  thumbnailPath?: string | null;
+  thumbnailUrl?: string | null;
   createdAt: Date;
 };

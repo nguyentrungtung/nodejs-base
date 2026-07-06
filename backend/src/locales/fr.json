@@ -66,7 +66,26 @@
       "emailTemplateCategories": "Catégories",
       "queueMonitor": "Moniteur de files",
       "queueDashboard": "Tableau de bord files",
-      "scheduledJobs": "Tâches planifiées"
+      "scheduledJobs": "Tâches planifiées",
+      "webhooks": "Webhooks",
+      "webhookEndpoints": "Endpoints sortants",
+      "webhookChannels": "Canaux entrants",
+      "integrations": "Intégrations"
+    },
+    "webhook": {
+      "page": { "title": "Webhooks", "description": "Gérer les endpoints webhook sortants" },
+      "secret": { "displayNote": "Copiez cette clé secrète maintenant — elle ne sera plus affichée." },
+      "delivery": { "status": { "success": "Succès", "retrying": "Réessai", "permanently_failed": "Échec", "pending": "En attente" }, "resend": "Renvoyer", "resendSuccess": "Livraison remise en file" }
+    },
+    "channel": {
+      "page": { "title": "Canaux entrants", "description": "Recevoir des événements de partenaires externes" },
+      "secret": { "displayNote": "Sauvegardez cette clé secrète maintenant — elle ne sera plus affichée." },
+      "rotate": { "success": "Clé renouvelée — copiez la nouvelle clé maintenant" }
+    },
+    "integration": {
+      "page": { "title": "Marketplace d'intégrations", "description": "Connecter des services tiers" },
+      "status": { "connected": "Connecté", "disconnected": "Déconnecté", "error": "Erreur" },
+      "actions": { "connect": "Connecter", "disconnect": "Déconnecter", "reconnect": "Reconnecter", "test": "Tester", "connectSuccess": "Intégration connectée", "disconnectSuccess": "Intégration déconnectée", "testSuccess": "Connexion OK" }
     },
     "queue": {
       "dashboard": { "title": "Moniteur de files d'attente", "description": "Vue en temps réel de toutes les files d'attente de tâches" },
@@ -129,7 +148,8 @@
       "updateSuccess": "Utilisateur mis à jour avec succès",
       "updateFailed": "Échec de la mise à jour de l'utilisateur",
       "createSuccess": "Utilisateur créé avec succès",
-      "createFailed": "Échec de la création de l'utilisateur"
+      "createFailed": "Échec de la création de l'utilisateur",
+      "storageUsed": "Espace utilisé"
     },
     "roles": {
       "title": "Rôles et permissions",
@@ -247,7 +267,14 @@
       "searchPlaceholder": "Rechercher des fichiers...",
       "filterAll": "Tous",
       "filterImages": "Images",
-      "filterDocuments": "Documents"
+      "filterDocuments": "Documents",
+      "rootFolder": "Dossier racine",
+      "noFolders": "Aucun dossier disponible",
+      "bulkMove": {
+        "title": "Déplacer {{count}} fichier(s)",
+        "pending": "Déplacement en cours...",
+        "confirm": "Déplacer"
+      }
     },
     "common": {
       "cancel": "Annuler",

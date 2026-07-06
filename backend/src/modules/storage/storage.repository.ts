@@ -15,6 +15,8 @@ function mapFile(f: {
   provider: string;
   uploadedBy: string;
   folderId: string | null;
+  thumbnailPath?: string | null;
+  thumbnailUrl?: string | null;
   createdAt: Date;
   folder?: { name: string } | null;
 }): FileMeta {
@@ -29,6 +31,8 @@ function mapFile(f: {
     uploadedBy: f.uploadedBy,
     folderId: f.folderId,
     folderName: f.folder?.name ?? null,
+    thumbnailPath: f.thumbnailPath ?? null,
+    thumbnailUrl: f.thumbnailUrl ?? null,
     createdAt: f.createdAt,
   };
 }
@@ -42,6 +46,8 @@ export async function createFileRecord(data: {
   provider: string;
   uploadedBy: string;
   folderId?: string | null;
+  thumbnailPath?: string;
+  thumbnailUrl?: string;
 }): Promise<FileMeta> {
   const file = await prisma.file.create({ data, include: fileInclude });
   return mapFile(file);
@@ -61,8 +67,9 @@ export async function findFiles(params: {
   search?: string;
   mimeType?: string;
   folderId?: string | null;
-}): Promise<{ data: FileMeta[]; total: number }> {
-  const { page, size, search, mimeType, folderId } = params;
+  cursor?: string;
+}): Promise<{ data: FileMeta[]; total: number; nextCursor: string | null }> {
+  const { page, size, search, mimeType, folderId, cursor } = params;
   const where: Record<string, unknown> = { deletedAt: null };
 
   if (search) {
@@ -75,18 +82,69 @@ export async function findFiles(params: {
     where['folderId'] = folderId;
   }
 
+  const take = size + 1; // fetch one extra to determine nextCursor
+
   const [data, total] = await Promise.all([
     prisma.file.findMany({
-      where,
-      skip: (page - 1) * size,
-      take: size,
+      where: cursor
+        ? { ...where, id: { gt: cursor } }
+        : where,
+      skip: cursor ? 0 : (page - 1) * size,
+      take,
       orderBy: { createdAt: 'desc' },
       include: fileInclude,
     }),
     prisma.file.count({ where }),
   ]);
 
-  return { data: data.map(mapFile), total };
+  let nextCursor: string | null = null;
+  if (data.length > size) {
+    const lastItem = data.pop();
+    nextCursor = lastItem?.id ?? null;
+  }
+
+  return { data: data.map(mapFile), total, nextCursor };
+}
+
+export async function getStorageStats(): Promise<{
+  totalFiles: number;
+  totalBytes: number;
+  byProvider: { provider: string; count: number; bytes: number }[];
+  byCategory: { category: string; count: number; bytes: number }[];
+}> {
+  const files = await prisma.file.findMany({
+    where: { deletedAt: null },
+    select: { provider: true, mimeType: true, sizeBytes: true },
+  });
+
+  const totalFiles = files.length;
+  const totalBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0);
+
+  const providerMap = new Map<string, { count: number; bytes: number }>();
+  const categoryMap = new Map<string, { count: number; bytes: number }>();
+
+  for (const f of files) {
+    const pd = providerMap.get(f.provider) ?? { count: 0, bytes: 0 };
+    pd.count++;
+    pd.bytes += f.sizeBytes;
+    providerMap.set(f.provider, pd);
+
+    const category = f.mimeType.startsWith('image/') ? 'image'
+      : f.mimeType.startsWith('video/') ? 'video'
+      : f.mimeType.startsWith('audio/') ? 'audio'
+      : 'document';
+    const cd = categoryMap.get(category) ?? { count: 0, bytes: 0 };
+    cd.count++;
+    cd.bytes += f.sizeBytes;
+    categoryMap.set(category, cd);
+  }
+
+  return {
+    totalFiles,
+    totalBytes,
+    byProvider: [...providerMap.entries()].map(([provider, d]) => ({ provider, ...d })),
+    byCategory: [...categoryMap.entries()].map(([category, d]) => ({ category, ...d })),
+  };
 }
 
 export async function updateFileMeta(
@@ -106,4 +164,27 @@ export async function softDeleteFile(id: string): Promise<void> {
     where: { id },
     data: { deletedAt: new Date() },
   });
+}
+
+export async function findFilesByIds(ids: string[]): Promise<FileMeta[]> {
+  const files = await prisma.file.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    include: fileInclude,
+  });
+  return files.map(mapFile);
+}
+
+export async function bulkSoftDeleteFiles(ids: string[]): Promise<void> {
+  await prisma.file.updateMany({
+    where: { id: { in: ids }, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+}
+
+export async function bulkMoveFiles(ids: string[], folderId: string | null): Promise<number> {
+  const result = await prisma.file.updateMany({
+    where: { id: { in: ids }, deletedAt: null },
+    data: { folderId },
+  });
+  return result.count;
 }

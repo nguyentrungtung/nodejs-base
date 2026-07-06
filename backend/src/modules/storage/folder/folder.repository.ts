@@ -145,6 +145,41 @@ export async function updateFolder(id: string, dto: UpdateFolderDto): Promise<Fo
   return mapFolder(folder, depth);
 }
 
+export async function getAllDescendantIds(id: string): Promise<string[]> {
+  const descendants: string[] = [];
+  const queue: string[] = [id];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const children = await prisma.folder.findMany({
+      where: { parentId: current, deletedAt: null },
+      select: { id: true },
+    });
+    for (const child of children) {
+      descendants.push(child.id);
+      queue.push(child.id);
+    }
+  }
+  return descendants;
+}
+
+export async function moveFolderInDb(id: string, targetParentId: string | null): Promise<FolderNode> {
+  const folder = await prisma.folder.update({
+    where: { id },
+    data: { parentId: targetParentId },
+    include: {
+      _count: {
+        select: {
+          files: { where: { deletedAt: null } },
+          children: { where: { deletedAt: null } },
+        },
+      },
+    },
+  });
+  const depth = await getFolderDepth(folder.id);
+  return mapFolder(folder, depth);
+}
+
 export async function cascadeDeleteFolder(id: string): Promise<void> {
   // BFS to collect all descendant folder IDs
   const allIds: string[] = [id];

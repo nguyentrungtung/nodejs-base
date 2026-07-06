@@ -32,6 +32,10 @@ const envSchema = z.object({
   STORAGE_BUCKET: z.string().default(''),
   STORAGE_ACCESS_KEY: z.string().optional(),
   STORAGE_SECRET_KEY: z.string().optional(),
+  // Storage — GCS (required when STORAGE_PROVIDER=gcs)
+  GCS_BUCKET: z.string().default(''),
+  GCS_PROJECT_ID: z.string().optional(),
+  GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
 
   // CORS
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
@@ -106,6 +110,9 @@ export const config = {
     bucket: parsed.data.STORAGE_BUCKET,
     accessKey: parsed.data.STORAGE_ACCESS_KEY,
     secretKey: parsed.data.STORAGE_SECRET_KEY,
+    gcsBucket: parsed.data.GCS_BUCKET,
+    gcsProjectId: parsed.data.GCS_PROJECT_ID,
+    googleApplicationCredentials: parsed.data.GOOGLE_APPLICATION_CREDENTIALS,
   },
 
   cors: {

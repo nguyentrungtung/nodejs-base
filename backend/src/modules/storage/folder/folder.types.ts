@@ -21,3 +21,7 @@ export interface CreateFolderDto {
 export interface UpdateFolderDto {
   name: string;
 }
+
+export interface MoveFolderDto {
+  targetParentId: string | null;
+}

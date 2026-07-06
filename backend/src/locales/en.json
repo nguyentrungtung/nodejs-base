@@ -66,7 +66,84 @@
       "emailTemplateCategories": "Categories",
       "queueMonitor": "Queue Monitor",
       "queueDashboard": "Queue Dashboard",
-      "scheduledJobs": "Scheduled Jobs"
+      "scheduledJobs": "Scheduled Jobs",
+      "webhooks": "Webhooks",
+      "webhookEndpoints": "Outbound Endpoints",
+      "webhookChannels": "Inbound Channels",
+      "integrations": "Integrations"
+    },
+    "webhook": {
+      "page": {
+        "title": "Webhooks",
+        "description": "Manage outbound webhook endpoints"
+      },
+      "secret": {
+        "displayNote": "Copy this signing secret now — it will not be shown again."
+      },
+      "form": {
+        "name": "Name",
+        "targetUrl": "Target URL",
+        "eventTypes": "Event Types",
+        "fieldExclusions": "Field Exclusions",
+        "create": "Create Webhook",
+        "save": "Save Changes"
+      },
+      "list": {
+        "empty": "No webhook endpoints configured."
+      },
+      "delivery": {
+        "status": {
+          "success": "Success",
+          "retrying": "Retrying",
+          "permanently_failed": "Failed",
+          "pending": "Pending"
+        },
+        "resend": "Resend",
+        "resendSuccess": "Delivery re-queued"
+      }
+    },
+    "channel": {
+      "page": {
+        "title": "Inbound Channels",
+        "description": "Receive events from external partners"
+      },
+      "secret": {
+        "displayNote": "Save this signing secret now — it will not be shown again."
+      },
+      "form": {
+        "name": "Name",
+        "slug": "Slug",
+        "rateLimit": "Rate Limit (req/min)",
+        "ipAllowlist": "IP Allowlist (CIDR, comma-separated)",
+        "create": "Create Channel",
+        "save": "Save Changes"
+      },
+      "list": {
+        "empty": "No inbound channels configured."
+      },
+      "rotate": {
+        "success": "Secret rotated — copy the new secret now"
+      }
+    },
+    "integration": {
+      "page": {
+        "title": "Integration Marketplace",
+        "description": "Connect third-party services"
+      },
+      "status": {
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "error": "Error"
+      },
+      "actions": {
+        "connect": "Connect",
+        "disconnect": "Disconnect",
+        "reconnect": "Reconnect",
+        "test": "Test",
+        "connectSuccess": "Integration connected",
+        "disconnectSuccess": "Integration disconnected",
+        "testSuccess": "Connection OK"
+      }
     },
     "queue": {
       "dashboard": {
@@ -147,9 +224,14 @@
       "socialLoginFailed": "Social login failed. Please try again."
     },
     "common": {
+      "cancel": "Cancel",
+      "saveChanges": "Save changes",
+      "addNew": "Add New",
       "edit": "Edit",
       "delete": "Delete",
-      "deleteWarning": "This action cannot be undone."
+      "close": "Close",
+      "deleteWarning": "This action cannot be undone.",
+      "unexpectedError": "An unexpected error occurred. Please try again."
     },
     "users": {
       "title": "User Management",
@@ -178,11 +260,25 @@
       "updateSuccess": "User updated successfully",
       "updateFailed": "Failed to update user",
       "createSuccess": "User created successfully",
-      "createFailed": "Failed to create user"
+      "createFailed": "Failed to create user",
+      "personalInfo": "Personal Information",
+      "phoneNumber": "Phone Number",
+      "address": "Address",
+      "city": "City",
+      "country": "Country",
+      "accountSettings": "Account Settings",
+      "ranking": "Ranking",
+      "points": "Points",
+      "security": "Security Settings",
+      "tempPasswordHint": "User will be prompted to change this password on first login.",
+      "user": "User",
+      "contact": "Contact",
+      "lastLogin": "Last Login",
+      "storageUsed": "Storage Used"
     },
     "roles": {
       "title": "Roles & Permissions",
-      "description": "Manage roles and permissions in the system",
+      "description": "Description",
       "addRole": "Create Role",
       "roleName": "Role Name",
       "type": "Type",
@@ -200,7 +296,6 @@
       "editDesc": "Configure access level and actions for this role across all system modules.",
       "roleCode": "Code",
       "roleCodeDesc": "Lowercase and underscores only (e.g. content_editor)",
-      "description": "Description",
       "createBtn": "Create Role",
       "savePermissions": "Save Permissions",
       "permissionsSaved": "Permissions saved",
@@ -219,7 +314,9 @@
       "moduleAudit": "Audit Log",
       "moduleAuditDesc": "Track system activity",
       "moduleNotification": "Notifications",
-      "moduleNotificationDesc": "Alerts and push messages"
+      "moduleNotificationDesc": "Alerts and push messages",
+      "createSuccess": "Role created successfully",
+      "updateSuccess": "Role updated successfully"
     },
     "dashboard": {
       "welcome": "Welcome, {{name}}! Here is the system overview.",
@@ -265,7 +362,6 @@
       "tabSystem": "System",
       "tabEmail": "Email",
       "tabNotifications": "Notifications",
-      "tabNotifications": "Notifications",
       "tabStorage": "Storage",
       "tabSocialAuth": "Social Auth",
       "autoSaved": "Changes are saved automatically.",
@@ -296,14 +392,46 @@
       "searchPlaceholder": "Search files...",
       "filterAll": "All",
       "filterImages": "Images",
-      "filterDocuments": "Documents"
-    },
-    "common": {
-      "cancel": "Cancel",
-      "saveChanges": "Save changes",
-      "addNew": "Add New",
-      "edit": "Edit",
-      "delete": "Delete"
+      "filterDocuments": "Documents",
+      "movedToFolder": "File moved to folder",
+      "movedToRoot": "File moved to root folder",
+      "moveFailed": "Failed to move file",
+      "moveTo": "Move to",
+      "rootFolder": "Root Folder",
+      "noFolders": "No folders available",
+      "moving": "Moving...",
+      "moveBtn": "Move",
+      "noPreview": "No preview available for this file type",
+      "size": "Size",
+      "type": "Type",
+      "uploadedAt": "Uploaded At",
+      "download": "Download",
+      "fileNameMax": "File name must not exceed 255 characters",
+      "renameSuccess": "File renamed successfully",
+      "renameFailed": "Failed to rename file",
+      "unsupportedFormat": "File format is not supported",
+      "fileTooLarge": "File is too large",
+      "uploadFailed": "Upload failed",
+      "dragDropHint": "Drag & drop files here, or click to browse",
+      "supportedFormats": "Supported formats",
+      "folderNameRequired": "Folder name is required",
+      "folderNameMax": "Folder name must not exceed 255 characters",
+      "folderNameInvalid": "Folder name contains invalid characters",
+      "createFolderSuccess": "Folder created successfully",
+      "folderExists": "A folder with this name already exists",
+      "folderDepthExceeded": "Maximum folder depth exceeded",
+      "createFolderFailed": "Failed to create folder",
+      "createSubFolder": "Create subfolder",
+      "createFolderNew": "New Folder",
+      "folderName": "Folder Name",
+      "folderNamePlaceholder": "Enter folder name...",
+      "creating": "Creating...",
+      "createFolderBtn": "Create Folder",
+      "bulkMove": {
+        "title": "Move {{count}} file(s)",
+        "pending": "Moving...",
+        "confirm": "Move"
+      }
     },
     "emailTemplates": {
       "title": "Email Templates",
@@ -405,6 +533,24 @@
         "enterImageUrl": "Enter image URL:",
         "enterParamKey": "Enter parameter name (e.g. full_name):"
       }
+    },
+    "profile": {
+      "updateSuccess": "Profile updated successfully",
+      "updateError": "Failed to update profile",
+      "revokeSuccess": "Session revoked successfully",
+      "revokeError": "Failed to revoke session",
+      "title": "My Profile",
+      "personalInfo": "Personal Information",
+      "displayName": "Display Name",
+      "changePassword": "Change Password",
+      "linkedAccounts": "Linked Accounts",
+      "oauthOnly": "This account is authenticated via OAuth and does not have a local password.",
+      "activeSessions": "Active Sessions",
+      "sessionTooltip": "These devices are currently logged into your account. You can revoke any session.",
+      "device": "Device",
+      "unknownDevice": "Unknown Device",
+      "created": "Logged In",
+      "revoke": "Revoke"
     }
   }
 }

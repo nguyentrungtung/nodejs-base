@@ -87,6 +87,85 @@ storageRouter.post(
 
 /**
  * @swagger
+ * /api/v1/files/bulk-delete:
+ *   post:
+ *     summary: Delete multiple files at once
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids]
+ *             properties:
+ *               ids:
+ *                 type: array
+ *                 items: { type: string }
+ *     responses:
+ *       200:
+ *         description: Bulk delete result with count and any failed IDs
+ */
+storageRouter.post(
+  '/bulk-delete',
+  authMiddleware,
+  requirePermission('storage.manage'),
+  storageController.bulkDeleteFiles
+);
+
+/**
+ * @swagger
+ * /api/v1/files/bulk-move:
+ *   post:
+ *     summary: Move multiple files to a folder (or root)
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids]
+ *             properties:
+ *               ids:
+ *                 type: array
+ *                 items: { type: string }
+ *               folderId:
+ *                 type: string
+ *                 nullable: true
+ *     responses:
+ *       200:
+ *         description: Number of files moved
+ */
+storageRouter.post(
+  '/bulk-move',
+  authMiddleware,
+  requirePermission('storage.manage'),
+  storageController.bulkMoveFiles
+);
+
+/**
+ * @swagger
+ * /api/v1/files/stats:
+ *   get:
+ *     summary: Get storage usage statistics (admin)
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ */
+storageRouter.get(
+  '/stats',
+  authMiddleware,
+  requirePermission('storage.manage'),
+  storageController.getStorageStats
+);
+
+/**
+ * @swagger
  * /api/v1/files/{id}:
  *   get:
  *     summary: Get file metadata by ID
@@ -160,4 +239,64 @@ storageRouter.delete(
   authMiddleware,
   requirePermission('storage.manage'),
   storageController.deleteFile
+);
+
+/**
+ * @swagger
+ * /api/v1/files/{id}/url:
+ *   get:
+ *     summary: Get a presigned/direct URL for a file (supports private S3 buckets)
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *       - in: query
+ *         name: ttl
+ *         schema: { type: integer, default: 3600, minimum: 60, maximum: 86400 }
+ *         description: URL expiry in seconds (min 60, max 86400)
+ *     responses:
+ *       200:
+ *         description: Presigned URL and expiry timestamp
+ */
+storageRouter.get(
+  '/:id/url',
+  authMiddleware,
+  requirePermission('storage.view'),
+  storageController.getPresignedUrl
+);
+
+/**
+ * @swagger
+ * /api/v1/files/{id}/share:
+ *   post:
+ *     summary: Create a public share link for a file
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ */
+storageRouter.post(
+  '/:id/share',
+  authMiddleware,
+  requirePermission('storage.manage'),
+  storageController.createShareLink
+);
+
+/**
+ * @swagger
+ * /api/v1/files/{id}/share/{token}:
+ *   delete:
+ *     summary: Revoke a public share link
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ */
+storageRouter.delete(
+  '/:id/share/:token',
+  authMiddleware,
+  requirePermission('storage.manage'),
+  storageController.revokeShareLink
 );

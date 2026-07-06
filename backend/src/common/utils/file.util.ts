@@ -1,4 +1,5 @@
 import { extname, basename } from 'path';
+import sharp from 'sharp';
 
 export function getExtension(filename: string): string {
   return extname(filename).toLowerCase();
@@ -14,4 +15,11 @@ export function getMegabytes(bytes: number): number {
 
 export function isFileSizeAllowed(bytes: number, maxMb: number): boolean {
   return getMegabytes(bytes) <= maxMb;
+}
+
+export async function generateThumbnail(buffer: Buffer): Promise<Buffer> {
+  return sharp(buffer)
+    .resize(300, 300, { fit: 'cover', position: 'center' })
+    .webp({ quality: 80 })
+    .toBuffer();
 }

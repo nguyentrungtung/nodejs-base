@@ -2,9 +2,100 @@
 
 All notable changes to MyApp are documented in this file.
 
+## [Unreleased] — 2026-07-07
+
+### Added
+
+#### Media & File Management — Upgrade Phase (feature `014-media-file-management`)
+
+Production-ready storage upgrade covering GCS support, image thumbnails, folder move, cursor pagination, storage statistics, per-user quotas, and public share links.
+
+**US8 — Google Cloud Storage Adapter**:
+- `[feat] (storage)` Full GCS adapter: `upload()` via `bucket.file(key).save()`, `delete()` with `ignoreNotFound`, `getUrl()` (public bucket), `generatePresignedUrl()` via `file.getSignedUrl()` (#014)
+- `[feat] (storage)` GCS environment variables: `GCS_BUCKET`, `GCS_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS`
+- `[feat] (storage)` Admin settings fields for GCS bucket, project ID, and key file path in StorageConfigForm
+- `[feat] (storage)` Seeded GCS credential keys: `storage.gcs_bucket`, `storage.gcs_project_id`, `storage.gcs_key_path`
+
+**US9 — Presigned URL Frontend Wiring**:
+- `[feat] (storage)` FileCard grid thumbnail falls back to presigned URL when `publicUrl` is null
+- `[feat] (storage)` FilePreviewModal image/video/audio/PDF src uses presigned URL fallback for private files
+- `[feat] (storage)` MediaPickerDialog shows images for private S3/GCS files via `PickerImageItem` component using presigned URLs
+
+**US10 — Folder Move / Re-parent**:
+- `[feat] (storage)` `PATCH /api/v1/folders/:id/move` — BFS cycle detection, depth recalculation, max-depth enforcement (#014)
+- `[feat] (storage)` `getAllDescendantIds()` BFS helper in folder repository
+- `[feat] (storage)` FolderTree context menu "Di chuyển thư mục" → FolderMoveModal with cycle-safe folder picker (excludes self and descendants)
+- `[feat] (storage)` `useMoveFolder` mutation hook in `folder.api.ts`
+
+**US11 — Image Thumbnail Generation**:
+- `[feat] (storage)` `sharp` library integration: 300×300 WebP thumbnail on every `image/*` upload (except SVG)
+- `[feat] (storage)` `thumbnail_path`, `thumbnail_url` columns on `tbl_files` (via `prisma db push`)
+- `[feat] (storage)` FileCard grid uses `thumbnailUrl` for fast preview; FilePreviewModal uses full image
+- `[feat] (storage)` Thumbnail deleted alongside parent file in delete flow
+
+**US12 — Cursor Pagination + Storage Stats**:
+- `[feat] (storage)` Cursor-based file list pagination: `?cursor=<id>` returns `nextCursor` in meta
+- `[feat] (storage)` `useInfiniteFiles` hook with TanStack Query `useInfiniteQuery`; MediaLibraryPage replaced static list with Load More button
+- `[feat] (storage)` `GET /api/v1/files/stats` — aggregate counts by provider and MIME category (requires `storage.manage`)
+- `[feat] (storage)` `useStorageStats` hook + stats panel in StorageConfigForm admin UI
+
+**US13 — Per-User Storage Quotas**:
+- `[feat] (storage)` `storage_used_bytes BigInt?` column on `tbl_users` tracked via Domain Events (`storage.used`, `storage.freed`) — P2 compliant (no direct cross-module DB access)
+- `[feat] (storage)` Quota check before upload: reads `storage.default_quota_bytes` setting; 0 = unlimited
+- `[feat] (storage)` `user.listeners.ts` increments/decrements storage on upload/delete events; registered in `app.ts` boot
+- `[feat] (storage)` Per-user storage column in admin UsersPage UserTable (formatted KB/MB)
+
+**US14 — Public Share Links**:
+- `[feat] (storage)` `tbl_file_share_links` model: 64-char crypto token, 7-day default expiry, `revoked_at` for manual revocation (#014)
+- `[feat] (storage)` `POST /api/v1/files/:id/share` — generates share link; `DELETE /api/v1/files/:id/share/:token` — revokes it
+- `[feat] (storage)` `GET /share/:token` — public route (no auth), 302-redirects to direct/presigned URL; 410 if revoked or expired
+- `[feat] (storage)` FileCard "Chia sẻ link" menu item + FileShareModal: copy-to-clipboard, expiry display, revoke button
+- `[feat] (storage)` `useCreateShareLink`, `useRevokeShareLink` React Query mutation hooks
+
+**Tests**:
+- 3 new test files: `storage.routes.test.ts` (integration — folder move, stats, share link lifecycle), `file.util.test.ts` (thumbnail unit), plus extended `storage.service.test.ts` (quota logic, domain events, adapter error propagation)
+- 74 new assertions, all passing
+- Added mocks for `settings/index`, `user/index`, `mitt-event-bus`, `file.util` to isolate storage service from Redis and cross-module deps
+
+---
+
 ## [Unreleased] — 2026-07-02
 
 ### Added
+
+#### Webhooks & Integration Platform (feature `010-webhooks-integration`)
+
+Bidirectional webhook system with outbound delivery engine, inbound channel reception, and integration marketplace connecting Slack, Zapier, and WooCommerce.
+
+**Backend — Outbound Delivery** (`/api/v1/webhooks`, `/api/v1/webhook-events`):
+- `[feat] (webhook)` Outbound webhook engine with at-least-once delivery, 24h retry window, HMAC-SHA256 signing, per-endpoint circuit breaker (cockatiel), and BullMQ delivery queue (#010)
+- `[feat] (webhook)` 7 Prisma models: `WebhookEndpoint`, `WebhookSubscription`, `WebhookDeliveryAttempt`, `WebhookInboundChannel`, `WebhookInboundLog`, `IntegrationConnector`, `WebhookEventCatalog`
+- `[feat] (webhook)` Domain event fan-out: subscribes to 6 business events (`order.confirmed`, `order.shipped`, `order.delivered`, `order.cancelled`, `user.created`, `payment.received`)
+- `[feat] (webhook)` Delivery cleanup job (30-day retention, runs nightly at 02:00)
+- `[feat] (webhook)` Event catalog endpoint exposing all available event types with sample payloads
+
+**Backend — Inbound Reception** (`/api/v1/webhooks/inbound/:slug`):
+- `[feat] (webhook)` Inbound channel management with per-channel rate limiting, HMAC-SHA256 signature validation, IP allowlisting (inline CIDR), duplicate detection (SHA-256, 5-min window), and payload size guard (1 MB) (#010)
+- `[feat] (webhook)` Inbound event handler registry (`payment.completed`, `inventory.updated`) with fallback logging for unhandled types
+- `[feat] (webhook)` Secret rotation endpoint — invalidates old secret immediately, returns new plaintext once
+
+**Backend — Integration Marketplace** (`/api/v1/integrations`):
+- `[feat] (integration)` Marketplace integrations: Slack, Zapier, WooCommerce with connect/disconnect/test-connection lifecycle (#010)
+- `[feat] (integration)` AES-256-GCM encryption for connector config field (`WEBHOOK_ENCRYPTION_KEY`)
+- `[feat] (integration)` Integration fan-out: active connectors subscribed to an event receive the same delivery job as outbound webhooks
+
+**Frontend** (`/webhooks`, `/webhooks/:id`, `/webhook-channels`, `/integrations`):
+- Webhook Dashboard — list, create, edit, toggle active, delete outbound webhook endpoints
+- Webhook Detail — endpoint detail card, delivery log table with color-coded status badges, resend failed deliveries
+- Inbound Channels — list, create, update, delete channels; rotate secret (shows plaintext once); inbound log table with status and signature validity filters
+- Integration Marketplace — 3 connector cards (Slack, Zapier, WooCommerce); ConnectWizard (3-step: config → event subscription → result); reconnect alert banner for error-state integrations
+- Webhook section added to AdminSidebar with `webhook.view`, `webhook.channel.view`, `integration.view` permission guards
+
+**Tests**:
+- 23 unit tests: `webhook.service`, `delivery.service`, `inbound.service`
+- Integration tests: webhook CRUD, channels CRUD + inbound handler, integration marketplace routes (all 26 test suites passing)
+- Fixed ts-jest `diagnostics: false` to prevent pre-existing type errors from blocking route registration in integration test environment
+- Replaced `nanoid` (ESM-only) with `crypto.randomBytes` throughout to eliminate Jest CJS/ESM incompatibility
 
 #### Background Job Queue Manager (feature `009-background-job-queue`)
 

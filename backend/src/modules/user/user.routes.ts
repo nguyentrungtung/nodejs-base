@@ -416,3 +416,84 @@ userRouter.patch('/users/:id', authMiddleware, requirePermission('user.update.al
  *       404: { description: User not found }
  */
 userRouter.delete('/users/:id', authMiddleware, requirePermission('user.delete'), userController.adminDeleteUser);
+
+// ─── 2FA Self-service ─────────────────────────────────────────────────────────
+
+/**
+ * @openapi
+ * /api/v1/users/me/2fa/status:
+ *   get:
+ *     tags: [User]
+ *     summary: Get current user's 2FA status
+ *     security:
+ *       - bearerAuth: []
+ */
+userRouter.get('/users/me/2fa/status', authMiddleware, userController.get2faStatus);
+
+/**
+ * @openapi
+ * /api/v1/users/me/2fa/setup:
+ *   post:
+ *     tags: [User]
+ *     summary: Begin 2FA setup — returns secret and QR code
+ *     security:
+ *       - bearerAuth: []
+ */
+userRouter.post('/users/me/2fa/setup', authMiddleware, userController.setup2fa);
+
+/**
+ * @openapi
+ * /api/v1/users/me/2fa/confirm:
+ *   post:
+ *     tags: [User]
+ *     summary: Confirm 2FA setup with TOTP code — enables 2FA and returns backup codes
+ *     security:
+ *       - bearerAuth: []
+ */
+userRouter.post('/users/me/2fa/confirm', authMiddleware, userController.confirm2fa);
+
+/**
+ * @openapi
+ * /api/v1/users/me/2fa:
+ *   delete:
+ *     tags: [User]
+ *     summary: Disable 2FA for current user (requires active TOTP code)
+ *     security:
+ *       - bearerAuth: []
+ */
+userRouter.delete('/users/me/2fa', authMiddleware, userController.disable2fa);
+
+/**
+ * @openapi
+ * /api/v1/users/me/2fa/backup-codes/regenerate:
+ *   post:
+ *     tags: [User]
+ *     summary: Regenerate backup codes (requires active TOTP code)
+ *     security:
+ *       - bearerAuth: []
+ */
+userRouter.post('/users/me/2fa/backup-codes/regenerate', authMiddleware, userController.regenerateBackupCodes);
+
+// ─── Admin 2FA & unlock ───────────────────────────────────────────────────────
+
+/**
+ * @openapi
+ * /api/v1/users/{id}/2fa:
+ *   delete:
+ *     tags: [User]
+ *     summary: Admin force-disable 2FA for a user
+ *     security:
+ *       - bearerAuth: []
+ */
+userRouter.delete('/users/:id/2fa', authMiddleware, requirePermission('user.update.all'), userController.adminDisable2fa);
+
+/**
+ * @openapi
+ * /api/v1/users/{id}/unlock:
+ *   post:
+ *     tags: [User]
+ *     summary: Admin unlock a locked account
+ *     security:
+ *       - bearerAuth: []
+ */
+userRouter.post('/users/:id/unlock', authMiddleware, requirePermission('user.update.all'), userController.adminUnlockUser);

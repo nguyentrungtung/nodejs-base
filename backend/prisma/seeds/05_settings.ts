@@ -55,6 +55,10 @@ const settings = [
   { key: 'storage.bucket', value: '', type: 'string', group: 'storage', isPublic: false },
   { key: 'storage.access_key', value: '', type: 'string', group: 'storage', isPublic: false },
   { key: 'storage.secret_key', value: '', type: 'string', group: 'storage', isPublic: false },
+  { key: 'storage.gcs_bucket', value: '', type: 'string', group: 'storage', isPublic: false },
+  { key: 'storage.gcs_project_id', value: '', type: 'string', group: 'storage', isPublic: false },
+  { key: 'storage.gcs_key_path', value: '', type: 'string', group: 'storage', isPublic: false },
+  { key: 'storage.default_quota_bytes', value: 0, type: 'number', group: 'storage', isPublic: false },
   // OAuth social login
   { key: 'oauth.google.enabled',       value: false, type: 'boolean', group: 'oauth', isPublic: true,  description: 'Enable Google OAuth login' },
   { key: 'oauth.google.client_id',     value: '',    type: 'string',  group: 'oauth', isPublic: false, description: 'Google OAuth Client ID' },

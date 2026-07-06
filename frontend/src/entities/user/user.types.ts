@@ -43,6 +43,8 @@ export interface UserSummary {
   roles: RoleSummary[];
   ranking?: string;
   points?: number;
+  twoFactorEnabled?: boolean;
+  storageUsedBytes?: number;
   lastLoginAt?: string;
   createdAt: string;
 }

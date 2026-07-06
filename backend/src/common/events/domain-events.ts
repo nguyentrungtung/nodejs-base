@@ -27,4 +27,17 @@ export interface DomainEvents {
   'order.cancelled':  { orderId: string; reason?: string; cancelledBy: string };
   'user.created':     { userId: string; email: string; firstName: string };
   'payment.received': { paymentId: string; orderId: string; amount: number; currency: string };
+
+  // Event-calendar: fired when a new reminder is created for a user
+  'event.notification.due': {
+    userId: string;
+    eventId: string;
+    eventTitle: string;
+    eventDate: string;
+    triggerType: 'day_of' | 'advance';
+  };
+
+  // Storage quota tracking
+  'storage.used': { userId: string; bytes: number };
+  'storage.freed': { userId: string; bytes: number };
 }

@@ -5,6 +5,7 @@ import {
   FolderOpen,
   FolderPlus,
   FolderPen,
+  FolderInput,
   ChevronRight,
   ChevronDown,
   MoreVertical,
@@ -22,6 +23,7 @@ import { Button } from '@shared/ui/button';
 import { ConfirmDialog } from '@shared/ui/ConfirmDialog';
 import { useFolders, useDeleteFolder, useUpdateFolder } from '@entities/folder/folder.api';
 import { FolderCreateModal } from './FolderCreateModal';
+import { FolderMoveModal } from './FolderMoveModal';
 import type { Folder as FolderType } from '@entities/folder/folder.types';
 
 const FOLDER_MAX_DEPTH = 10;
@@ -47,6 +49,7 @@ function RecursiveFolderItem({
   const [renaming, setRenaming] = useState(false);
   const [nameVal, setNameVal] = useState(folder.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [movingFolder, setMovingFolder] = useState(false);
 
   const updateFolder = useUpdateFolder(folder.id);
   const deleteFolder = useDeleteFolder(folder.id);
@@ -94,8 +97,8 @@ function RecursiveFolderItem({
   return (
     <>
       <div
-        className={`group flex items-center gap-1 pr-1 py-1 rounded cursor-pointer text-sm transition-colors ${
-          isSelected ? 'bg-blue-100 text-blue-700' : 'hover:bg-gray-100'
+          className={`group flex items-center gap-1 pr-1 py-1 rounded cursor-pointer text-sm transition-colors ${
+          isSelected ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400 font-medium' : 'hover:bg-muted text-foreground'
         }`}
         style={{ paddingLeft: `${indent + 8}px` }}
         onClick={() => onSelect(folder.id)}
@@ -139,13 +142,18 @@ function RecursiveFolderItem({
             className="flex-1 min-w-0 text-sm border rounded px-1 py-0.5 outline-none ring-1 ring-blue-400"
           />
         ) : (
-          <span className="flex-1 min-w-0 truncate">{folder.name}</span>
+          <>
+            <span className="flex-1 min-w-0 truncate">{folder.name}</span>
+            {folder.fileCount !== undefined && (
+              <span className="text-xs text-muted-foreground px-1.5 py-0.5 rounded-full bg-muted/80 mr-1">{folder.fileCount}</span>
+            )}
+          </>
         )}
 
         {/* 3-dot context menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-            <button className="opacity-0 group-hover:opacity-100 rounded p-0.5 hover:bg-gray-200 transition-opacity">
+            <button className="opacity-0 group-hover:opacity-100 rounded p-0.5 hover:bg-muted transition-opacity">
               <MoreVertical size={13} />
             </button>
           </DropdownMenuTrigger>
@@ -168,6 +176,10 @@ function RecursiveFolderItem({
             <DropdownMenuItem onClick={() => setRenaming(true)}>
               <Pencil size={14} className="mr-2" />
               Đổi tên
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setMovingFolder(true)}>
+              <FolderInput size={14} className="mr-2" />
+              Di chuyển thư mục
             </DropdownMenuItem>
             <DropdownMenuItem
               className="text-red-600"
@@ -203,6 +215,13 @@ function RecursiveFolderItem({
             />
           ))}
         </div>
+      )}
+
+      {movingFolder && (
+        <FolderMoveModal
+          folder={folder}
+          onClose={() => setMovingFolder(false)}
+        />
       )}
 
       <ConfirmDialog
@@ -246,10 +265,10 @@ export function FolderTree({ selectedFolderId, onSelectFolder, maxDepth = FOLDER
     <div className="flex flex-col gap-0.5">
       {/* Root "All files" */}
       <div
-        className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer text-sm transition-colors ${
+          className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer text-sm transition-colors ${
           selectedFolderId === null
-            ? 'bg-blue-100 text-blue-700 font-medium'
-            : 'hover:bg-gray-100'
+            ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400 font-medium'
+            : 'hover:bg-muted text-foreground'
         }`}
         onClick={() => onSelectFolder(null)}
       >

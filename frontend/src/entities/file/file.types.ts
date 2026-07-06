@@ -1,4 +1,4 @@
-export type FileCategory = 'all' | 'image' | 'document';
+export type FileCategory = 'all' | 'image' | 'document' | 'video' | 'audio';
 
 export interface FileMeta {
   id: string;
@@ -11,6 +11,8 @@ export interface FileMeta {
   uploadedBy: string;
   folderId: string | null;
   folderName: string | null;
+  thumbnailUrl?: string | null;
+  thumbnailPath?: string | null;
   createdAt: string;
 }
 

@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { Input } from '@shared/ui/input';
 import { Button } from '@shared/ui/button';
 import { useSettings, useUpdateSetting, useTestStorageConnection } from '@entities/settings/settings.api';
+import { useStorageStats } from '@entities/file/file.api';
 import type { Setting, StorageProvider } from '@entities/settings/settings.types';
 
 const PROVIDERS: { value: StorageProvider; labelKey: string; descKey: string }[] = [
@@ -24,6 +25,9 @@ const storageConfigSchema = z.object({
   bucket: z.string().optional(),
   accessKey: z.string().optional(),
   secretKey: z.string().optional(),
+  gcsBucket: z.string().optional(),
+  gcsProjectId: z.string().optional(),
+  gcsKeyPath: z.string().optional(),
 });
 
 type StorageConfigFormValues = z.infer<typeof storageConfigSchema>;
@@ -35,6 +39,9 @@ const KEY_MAP: Record<keyof StorageConfigFormValues, string> = {
   bucket: 'storage.bucket',
   accessKey: 'storage.access_key',
   secretKey: 'storage.secret_key',
+  gcsBucket: 'storage.gcs_bucket',
+  gcsProjectId: 'storage.gcs_project_id',
+  gcsKeyPath: 'storage.gcs_key_path',
 };
 
 function getVal(settings: Setting[], key: string): string {
@@ -42,10 +49,18 @@ function getVal(settings: Setting[], key: string): string {
   return s ? String(s.value ?? '') : '';
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 export function StorageConfigForm() {
   const { data: settings = [], isLoading } = useSettings('storage');
   const updateSetting = useUpdateSetting();
   const testConnection = useTestStorageConnection();
+  const { data: stats } = useStorageStats();
   const [showSecret, setShowSecret] = useState(false);
   const { t } = useTranslation();
 
@@ -56,6 +71,9 @@ export function StorageConfigForm() {
     bucket: getVal(settings, 'storage.bucket'),
     accessKey: getVal(settings, 'storage.access_key'),
     secretKey: getVal(settings, 'storage.secret_key'),
+    gcsBucket: getVal(settings, 'storage.gcs_bucket'),
+    gcsProjectId: getVal(settings, 'storage.gcs_project_id'),
+    gcsKeyPath: getVal(settings, 'storage.gcs_key_path'),
   };
 
   const {
@@ -72,6 +90,7 @@ export function StorageConfigForm() {
   const provider = watch('provider');
   const needsRemote = provider === 's3' || provider === 'minio' || provider === 'gcs';
   const needsEndpoint = provider === 'minio';
+  const isGcs = provider === 'gcs';
 
   const handleTest = async () => {
     const values = getValues();
@@ -116,13 +135,12 @@ export function StorageConfigForm() {
                   key={p.value}
                   className={`flex flex-col gap-0.5 rounded-lg border-2 p-3 cursor-pointer transition-colors ${
                     isSelected ? 'border-primary bg-primary/5' : 'border-gray-200 hover:border-gray-300'
-                  } ${p.value === 'gcs' ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  }`}
                 >
                   <input
                     type="radio"
                     value={p.value}
                     {...register('provider')}
-                    disabled={p.value === 'gcs'}
                     className="sr-only"
                   />
                   <span className="text-sm font-medium">{t(p.labelKey)}</span>
@@ -150,53 +168,87 @@ export function StorageConfigForm() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-sm font-medium">Bucket Name</label>
-                  <Input
-                    {...register('bucket')}
-                    placeholder="my-bucket"
-                    className={errors.bucket ? 'border-red-500' : ''}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-sm font-medium">Region</label>
-                  <Input
-                    {...register('region')}
-                    placeholder="us-east-1"
-                    className={errors.region ? 'border-red-500' : ''}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-sm font-medium">Access Key</label>
-                  <Input
-                    {...register('accessKey')}
-                    placeholder="AKIAIOSFODNN7EXAMPLE"
-                    className={errors.accessKey ? 'border-red-500' : ''}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-sm font-medium">Secret Key</label>
-                  <div className="relative">
+              {isGcs ? (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-sm font-medium">GCS Bucket Name</label>
                     <Input
-                      {...register('secretKey')}
-                      type={showSecret ? 'text' : 'password'}
-                      placeholder="wJalrXUtnFEMI/K7MDENG..."
-                      className={errors.secretKey ? 'border-red-500 pr-10' : 'pr-10'}
+                      {...register('gcsBucket')}
+                      placeholder="my-gcs-bucket"
+                      className={errors.gcsBucket ? 'border-red-500' : ''}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowSecret((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                      {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
                   </div>
-                </div>
-              </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium">Project ID</label>
+                      <Input
+                        {...register('gcsProjectId')}
+                        placeholder="my-gcp-project"
+                        className={errors.gcsProjectId ? 'border-red-500' : ''}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium">Key File Path</label>
+                      <Input
+                        {...register('gcsKeyPath')}
+                        placeholder="/path/to/service-account.json"
+                        className={errors.gcsKeyPath ? 'border-red-500' : ''}
+                      />
+                      <p className="text-xs text-muted-foreground">Đường dẫn đến file JSON của service account</p>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium">Bucket Name</label>
+                      <Input
+                        {...register('bucket')}
+                        placeholder="my-bucket"
+                        className={errors.bucket ? 'border-red-500' : ''}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium">Region</label>
+                      <Input
+                        {...register('region')}
+                        placeholder="us-east-1"
+                        className={errors.region ? 'border-red-500' : ''}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium">Access Key</label>
+                      <Input
+                        {...register('accessKey')}
+                        placeholder="AKIAIOSFODNN7EXAMPLE"
+                        className={errors.accessKey ? 'border-red-500' : ''}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium">Secret Key</label>
+                      <div className="relative">
+                        <Input
+                          {...register('secretKey')}
+                          type={showSecret ? 'text' : 'password'}
+                          placeholder="wJalrXUtnFEMI/K7MDENG..."
+                          className={errors.secretKey ? 'border-red-500 pr-10' : 'pr-10'}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSecret((v) => !v)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        >
+                          {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </>
         )}
@@ -207,6 +259,34 @@ export function StorageConfigForm() {
           </div>
         )}
       </div>
+
+      {stats && (
+        <div className="rounded-lg border p-4 space-y-3">
+          <h3 className="text-sm font-semibold">Thống kê lưu trữ</h3>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <p className="text-muted-foreground text-xs">Tổng số file</p>
+              <p className="font-medium">{stats.totalFiles.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs">Dung lượng sử dụng</p>
+              <p className="font-medium">{formatBytes(stats.totalBytes)}</p>
+            </div>
+          </div>
+          {stats.byProvider.length > 0 && (
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Theo provider</p>
+              <div className="flex flex-wrap gap-2">
+                {stats.byProvider.map((p) => (
+                  <span key={p.provider} className="text-xs bg-muted px-2 py-1 rounded">
+                    {p.provider}: {p.count} file ({formatBytes(p.bytes)})
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex items-center gap-3">
         {needsRemote && (

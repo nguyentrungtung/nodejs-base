@@ -1,0 +1,688 @@
+openapi: 3.1.0
+info:
+  title: Media & File Management API
+  version: 1.0.0
+  description: |
+    As-built API contract for the storage module.
+    All endpoints require JWT Bearer authentication unless noted.
+
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Files
+    description: File upload, listing, metadata management, deletion
+  - name: Folders
+    description: Virtual folder CRUD and breadcrumb
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    FileMeta:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        originalName:
+          type: string
+          description: Display name (mutable via rename)
+        storagePath:
+          type: string
+          description: Opaque physical path — do not parse for folder info
+        publicUrl:
+          type: string
+          nullable: true
+          description: Direct public URL. Null for private S3 files.
+        mimeType:
+          type: string
+          example: image/jpeg
+        sizeBytes:
+          type: integer
+          minimum: 1
+        provider:
+          type: string
+          enum: [local, s3, minio, gcs]
+          description: Storage provider at upload time. Used for targeted deletion.
+        uploadedBy:
+          type: string
+          format: uuid
+        folderId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Virtual folder ID. Null = root.
+        folderName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, originalName, storagePath, mimeType, sizeBytes, provider, uploadedBy, createdAt]
+
+    FolderNode:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        parentId:
+          type: string
+          format: uuid
+          nullable: true
+        fileCount:
+          type: integer
+          description: Number of non-deleted files directly in this folder
+        hasChildren:
+          type: boolean
+          description: True if this folder has non-deleted child folders
+        depth:
+          type: integer
+          description: Computed depth (0 = root-level folder)
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, parentId, fileCount, hasChildren, depth, createdAt]
+
+    FolderAncestor:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required: [id, name]
+
+    PaginatedFiles:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileMeta'
+        total:
+          type: integer
+        meta:
+          type: object
+          properties:
+            page: { type: integer }
+            size: { type: integer }
+            total: { type: integer }
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+paths:
+
+  # ──────────────────────────────────────────────
+  # FILES
+  # ──────────────────────────────────────────────
+
+  /files:
+    get:
+      tags: [Files]
+      summary: List files with pagination and filters
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1, minimum: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20, minimum: 1, maximum: 100 }
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Case-insensitive partial match on originalName
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [all, image, document]
+          description: |
+            "image" = mimeType starts with "image/".
+            "document" = mimeType does NOT start with "image/".
+            "all" or omitted = no MIME filter.
+        - name: folderId
+          in: query
+          schema: { type: string }
+          description: |
+            Filter by folder. Use literal "null" string for root files.
+            Omit to return files from all folders.
+      responses:
+        '200':
+          description: Paginated file list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      success: { type: boolean, example: true }
+                      data: { $ref: '#/components/schemas/PaginatedFiles' }
+        '403':
+          description: Missing storage.list permission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /files/upload:
+    post:
+      tags: [Files]
+      summary: Upload a file
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: File to upload. Max 10 MB. Allowed MIME types only.
+                folderId:
+                  type: string
+                  format: uuid
+                  description: Optional virtual folder ID. Omit for root.
+      responses:
+        '201':
+          description: File uploaded and record created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: '#/components/schemas/FileMeta' }
+        '400':
+          description: No file provided
+        '403':
+          description: Missing storage.upload permission
+        '413':
+          description: File exceeds multer size limit
+        '422':
+          description: MIME type not allowed or size exceeds app limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              examples:
+                mimeType:
+                  value: { success: false, error: { code: "INVALID_MIME_TYPE", message: "File type 'application/x-msdownload' is not allowed" } }
+                tooLarge:
+                  value: { success: false, error: { code: "FILE_TOO_LARGE", message: "File size exceeds the maximum allowed size of 10MB" } }
+
+  /files/{id}:
+    get:
+      tags: [Files]
+      summary: Get file metadata by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: File metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/FileMeta' }
+        '403':
+          description: Missing storage.view permission
+        '404':
+          description: File not found or soft-deleted
+
+    patch:
+      tags: [Files]
+      summary: Rename a file or move it to a different folder
+      description: |
+        At least one of `originalName` or `folderId` must be provided.
+        Physical storage path is never changed by this operation.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                originalName:
+                  type: string
+                  description: New display name
+                folderId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                  description: Target folder ID. Set to null to move to root.
+      responses:
+        '200':
+          description: Updated file metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/FileMeta' }
+        '403':
+          description: Missing storage.manage permission
+        '404':
+          description: File not found
+
+    delete:
+      tags: [Files]
+      summary: Delete a file (physical + soft-delete DB record)
+      description: |
+        Removes the physical file from the provider that originally stored it
+        (based on the file's `provider` field, NOT the current active provider).
+        Then soft-deletes the DB record.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: File deleted
+        '403':
+          description: Missing storage.manage permission
+        '404':
+          description: File not found
+
+  # ──────────────────────────────────────────────
+  # FOLDERS
+  # ──────────────────────────────────────────────
+
+  /folders:
+    get:
+      tags: [Folders]
+      summary: List folders by parent
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: parentId
+          in: query
+          schema: { type: string }
+          description: Parent folder ID. Omit or use "null" for root-level folders.
+      responses:
+        '200':
+          description: Array of folder nodes (direct children only, not recursive)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FolderNode' }
+        '403':
+          description: Missing storage.list permission
+
+    post:
+      tags: [Folders]
+      summary: Create a new folder
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                parentId:
+                  type: string
+                  format: uuid
+                  description: Parent folder ID. Omit for root-level folder.
+      responses:
+        '201':
+          description: Created folder node
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/FolderNode' }
+        '400':
+          description: Folder depth limit exceeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                value: { success: false, error: { code: "FOLDER_DEPTH_EXCEEDED", message: "Đã đạt giới hạn 5 cấp thư mục" } }
+        '403':
+          description: Missing storage.manage permission
+        '404':
+          description: Parent folder not found
+        '409':
+          description: Folder with same name already exists in this location
+
+  /folders/{id}:
+    patch:
+      tags: [Folders]
+      summary: Rename a folder
+      description: Only name can be changed. Parent (move) is not yet supported.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+      responses:
+        '200':
+          description: Updated folder node
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/FolderNode' }
+        '403':
+          description: Missing storage.manage permission
+        '404':
+          description: Folder not found
+        '409':
+          description: Folder with same name already exists in this location
+
+    delete:
+      tags: [Folders]
+      summary: Delete a folder (cascade)
+      description: |
+        Cascade soft-deletes this folder and all descendant folders.
+        All files in the deleted folders are moved to root (folderId = null).
+        Files are NOT deleted — they remain accessible at root.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Folder deleted, files floated to root
+        '403':
+          description: Missing storage.manage permission
+        '404':
+          description: Folder not found
+
+  /folders/{id}/move:
+    patch:
+      tags: [Folders]
+      summary: Move a folder to a new parent (re-parent)
+      description: |
+        Moves a folder under a new parent folder. Performs cycle detection (cannot move
+        a folder into its own descendant) and enforces the max folder depth limit.
+        Pass `targetParentId: null` to move the folder to root.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetParentId]
+              properties:
+                targetParentId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                  description: Target parent folder ID, or null for root
+            example:
+              targetParentId: "uuid-parent"
+      responses:
+        '200':
+          description: Folder moved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/Folder' }
+        '403':
+          description: Missing storage.manage permission
+        '404':
+          description: Folder not found
+        '422':
+          description: Cycle detected or max depth exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum: [FOLDER_CYCLE_DETECTED, FOLDER_MAX_DEPTH_EXCEEDED]
+
+  /files/stats:
+    get:
+      tags: [Files]
+      summary: Get storage usage statistics (admin)
+      description: Returns aggregate file count and byte totals, broken down by storage provider and MIME category.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Storage statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      totalFiles: { type: integer }
+                      totalBytes: { type: integer, format: int64 }
+                      byProvider:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            provider: { type: string }
+                            count: { type: integer }
+                            bytes: { type: integer }
+                      byCategory:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            category: { type: string }
+                            count: { type: integer }
+                            bytes: { type: integer }
+        '403':
+          description: Missing storage.manage permission
+
+  /files/{id}/share:
+    post:
+      tags: [Files]
+      summary: Create a public share link for a file
+      description: |
+        Generates a time-limited public share token. Recipients can access the file
+        at `GET /share/{token}` without authentication. Default expiry is 7 days.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiryDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                  default: 7
+      responses:
+        '201':
+          description: Share link created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      token: { type: string }
+                      expiresAt: { type: string, format: date-time }
+                      shareUrl: { type: string, description: "Path: /share/{token}" }
+        '403':
+          description: Missing storage.manage permission
+        '404':
+          description: File not found
+
+  /files/{id}/share/{token}:
+    delete:
+      tags: [Files]
+      summary: Revoke a public share link
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Share link revoked
+        '403':
+          description: Missing storage.manage permission or token belongs to a different file
+        '404':
+          description: Token not found
+
+  /share/{token}:
+    get:
+      tags: [Files]
+      summary: Resolve a public share link (no auth required)
+      description: |
+        Public endpoint. Validates the token and 302-redirects to the file's
+        direct URL (local) or presigned URL (S3/GCS). Returns 410 if revoked or expired,
+        404 if token is unknown.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect to file URL
+          headers:
+            Location:
+              schema: { type: string }
+        '404':
+          description: Token not found
+        '410':
+          description: Share link has been revoked or has expired
+
+  /folders/{id}/ancestors:
+    get:
+      tags: [Folders]
+      summary: Get ancestor chain (breadcrumb) for a folder
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Ordered ancestor list from root to this folder (inclusive)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FolderAncestor' }
+              example:
+                success: true
+                data:
+                  - { id: "uuid-1", name: "Documents" }
+                  - { id: "uuid-2", name: "Contracts" }
+        '403':
+          description: Missing storage.list permission
+        '404':
+          description: Folder not found

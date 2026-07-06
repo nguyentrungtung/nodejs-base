@@ -55,6 +55,19 @@ export function useDeleteFolder(id: string) {
   });
 }
 
+export function useMoveFolder(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (targetParentId: string | null) =>
+      apiClient
+        .patch<{ success: boolean; data: Folder }>(`/api/v1/folders/${id}/move`, { targetParentId })
+        .then((r) => r.data.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: FOLDERS_KEY });
+    },
+  });
+}
+
 export function useFolderAncestors(id: string | null) {
   return useQuery({
     queryKey: [...FOLDERS_KEY, id, 'ancestors'],

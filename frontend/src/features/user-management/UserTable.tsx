@@ -68,6 +68,16 @@ export function UserTable() {
       ),
     },
     {
+      key: 'storageUsed',
+      header: t('ui.users.storageUsed', { defaultValue: 'Dung lượng' }),
+      cell: (row: UserSummary) => {
+        const bytes = row.storageUsedBytes ?? 0;
+        if (bytes === 0) return <span className="text-xs text-muted-foreground">—</span>;
+        if (bytes < 1024 * 1024) return <span className="text-xs">{(bytes / 1024).toFixed(1)} KB</span>;
+        return <span className="text-xs">{(bytes / (1024 * 1024)).toFixed(1)} MB</span>;
+      },
+    },
+    {
       key: 'lastLoginAt',
       header: t('ui.users.lastLogin', { defaultValue: 'Đăng nhập cuối' }),
       cell: (row: UserSummary) =>

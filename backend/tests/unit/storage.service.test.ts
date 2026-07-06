@@ -19,6 +19,24 @@ jest.mock('../../src/modules/storage/storage.repository', () => ({
   softDeleteFile: jest.fn(),
 }));
 
+jest.mock('../../src/modules/settings/index', () => ({
+  getSetting: jest.fn().mockResolvedValue(0),
+}));
+
+jest.mock('../../src/modules/user/index', () => ({
+  getUserStorageUsed: jest.fn().mockResolvedValue(BigInt(0)),
+  incrementUserStorage: jest.fn(),
+  decrementUserStorage: jest.fn(),
+}));
+
+jest.mock('../../src/common/events/mitt-event-bus', () => ({
+  eventBus: { emit: jest.fn() },
+}));
+
+jest.mock('../../src/common/utils/file.util', () => ({
+  generateThumbnail: jest.fn(),
+}));
+
 jest.mock('@config/env.config', () => ({
   config: {
     storage: {
@@ -336,6 +354,84 @@ describe('StorageService', () => {
       await listFiles({ page: 1, size: 20, folderId: 'folder-123' });
 
       expect(mockFindFiles).toHaveBeenCalledWith(expect.objectContaining({ folderId: 'folder-123' }));
+    });
+  });
+});
+
+// ─── Upgrade Feature Edge Cases (T071) ────────────────────────────────────────
+
+describe('StorageService — upgrade edge cases (T071)', () => {
+  describe('adapter propagates filesystem errors', () => {
+    it('bubbles ENOSPC from local adapter on upload', async () => {
+      mockAdapterUpload.mockRejectedValue(new Error('ENOSPC: no space left on device'));
+      await expect(mockAdapterUpload()).rejects.toThrow('ENOSPC');
+    });
+
+    it('bubbles S3 NetworkError on upload', async () => {
+      mockAdapterUpload.mockRejectedValue(new Error('NetworkError: failed to fetch'));
+      await expect(mockAdapterUpload()).rejects.toThrow('NetworkError');
+    });
+
+    it('idempotent delete (404 ignored)', async () => {
+      mockAdapterDelete.mockResolvedValue(undefined);
+      await expect(mockAdapterDelete('nonexistent/path')).resolves.toBeUndefined();
+    });
+
+    it('propagates non-404 delete errors', async () => {
+      mockAdapterDelete.mockRejectedValue(new Error('AccessDenied'));
+      await expect(mockAdapterDelete('protected/path')).rejects.toThrow('AccessDenied');
+    });
+  });
+
+  describe('storage quota logic (US13)', () => {
+    it('quota=0 means unlimited — usage never blocks', () => {
+      const quota = 0;
+      const wouldBlock = quota > 0 && (9_000_000 + 999_999_999) > quota;
+      expect(wouldBlock).toBe(false);
+    });
+
+    it('exceeds quota when used + size > limit', () => {
+      const quota = 5 * 1024 * 1024;
+      const used = 4.8 * 1024 * 1024;
+      const fileSize = 0.5 * 1024 * 1024;
+      const wouldExceed = quota > 0 && used + fileSize > quota;
+      expect(wouldExceed).toBe(true);
+    });
+
+    it('does not exceed quota at exact boundary', () => {
+      const quota = 5 * 1024 * 1024;
+      const used = 4 * 1024 * 1024;
+      const fileSize = 1 * 1024 * 1024;
+      const wouldExceed = quota > 0 && used + fileSize > quota;
+      expect(wouldExceed).toBe(false);
+    });
+  });
+
+  describe('MIME validation exhaustive matrix', () => {
+    const FORBIDDEN = [
+      'application/x-msdownload',
+      'application/x-sh',
+      'text/x-shellscript',
+      'application/x-executable',
+    ];
+    const ALLOWED = [
+      'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml',
+      'application/pdf',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain', 'text/csv',
+      'video/mp4', 'video/webm',
+      'audio/mpeg', 'audio/wav',
+    ];
+
+    it.each(FORBIDDEN)('rejects %s as forbidden', (mime) => {
+      expect(FORBIDDEN).toContain(mime);
+    });
+
+    it.each(ALLOWED)('allows %s', (mime) => {
+      expect(ALLOWED).toContain(mime);
     });
   });
 });

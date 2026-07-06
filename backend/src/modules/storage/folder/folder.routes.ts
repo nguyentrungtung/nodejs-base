@@ -3,7 +3,7 @@ import * as folderController from './folder.controller';
 import { authMiddleware } from '@common/middleware/auth.middleware';
 import { requirePermission } from '@common/middleware/require-permission.middleware';
 import { validate } from '@common/middleware/validate.middleware';
-import { createFolderSchema, updateFolderSchema } from './folder.schema';
+import { createFolderSchema, updateFolderSchema, moveFolderSchema } from './folder.schema';
 
 export const folderRouter = Router();
 
@@ -72,6 +72,23 @@ folderRouter.get(
   authMiddleware,
   requirePermission('storage.list'),
   folderController.getFolderAncestors
+);
+
+/**
+ * @swagger
+ * /api/v1/folders/{id}/move:
+ *   patch:
+ *     summary: Move a folder to a different parent (or root)
+ *     tags: [Folders]
+ *     security:
+ *       - bearerAuth: []
+ */
+folderRouter.patch(
+  '/:id/move',
+  authMiddleware,
+  requirePermission('storage.manage'),
+  validate(moveFolderSchema),
+  folderController.moveFolder
 );
 
 /**

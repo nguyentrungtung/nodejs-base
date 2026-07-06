@@ -18,8 +18,11 @@ const ALLOWED_MIME = new Set([
   'application/vnd.ms-powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'text/plain', 'text/csv',
+  'video/mp4', 'video/webm', 'video/ogg', 'video/quicktime',
+  'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/webm',
 ]);
 const MAX_SIZE = 10 * 1024 * 1024;
+const VIDEO_MAX_SIZE = 200 * 1024 * 1024;
 
 interface FileItem {
   file: File;
@@ -43,7 +46,10 @@ export function FileUploader({ folderId, onComplete, onClose }: Props) {
 
   function validate(file: File): string | null {
     if (!ALLOWED_MIME.has(file.type)) return t('ui.media.unsupportedFormat', '"{{name}}": Định dạng không được hỗ trợ', { name: file.name });
-    if (file.size > MAX_SIZE) return t('ui.media.fileTooLarge', '"{{name}}": File vượt quá 10MB', { name: file.name });
+    const isVideo = file.type.startsWith('video/');
+    const limit = isVideo ? VIDEO_MAX_SIZE : MAX_SIZE;
+    const limitMb = isVideo ? 200 : 10;
+    if (file.size > limit) return t('ui.media.fileTooLarge', '"{{name}}": File vượt quá {{limit}}MB', { name: file.name, limit: limitMb });
     return null;
   }
 
@@ -121,29 +127,29 @@ export function FileUploader({ folderId, onComplete, onClose }: Props) {
         onDragLeave={() => setIsDragOver(false)}
         onDrop={onDrop}
         className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${
-          isDragOver ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
+          isDragOver ? 'border-primary bg-primary/10' : 'border-border hover:border-muted-foreground/30'
         }`}
         onClick={() => inputRef.current?.click()}
       >
-        <Upload className="mx-auto mb-2 text-gray-400" size={32} />
-        <p className="text-sm text-gray-600 font-medium">{t('ui.media.dragDropHint', 'Kéo thả file vào đây hoặc bấm để chọn')}</p>
-        <p className="text-xs text-gray-400 mt-1">{t('ui.media.supportedFormats', 'Hỗ trợ: ảnh, PDF, Excel, Word, PPTX, TXT — tối đa 10MB/file')}</p>
+        <Upload className="mx-auto mb-2 text-muted-foreground" size={32} />
+        <p className="text-sm text-foreground font-medium">{t('ui.media.dragDropHint', 'Kéo thả file vào đây hoặc bấm để chọn')}</p>
+        <p className="text-xs text-muted-foreground mt-1">{t('ui.media.supportedFormats', 'Hỗ trợ: ảnh, video (200MB), audio, PDF, Excel, Word, PPTX, TXT — tối đa 10MB/file')}</p>
         <input
           ref={inputRef}
           type="file"
           multiple
           className="hidden"
           onChange={onInputChange}
-          accept="image/*,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv"
+          accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime,audio/mpeg,audio/ogg,audio/wav,audio/webm,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv"
         />
       </div>
 
       {items.length > 0 && (
         <div className="flex flex-col gap-2 max-h-64 overflow-y-auto">
           {items.map((item, i) => (
-            <div key={i} className="flex items-center gap-3 p-2 rounded bg-gray-50">
+            <div key={i} className="flex items-center gap-3 p-2 rounded bg-muted border border-border">
               <div className="flex-1 min-w-0">
-                <p className="text-sm truncate">{item.file.name}</p>
+                <p className="text-sm truncate text-foreground font-medium">{item.file.name}</p>
                 {item.status === 'uploading' && (
                   <Progress value={item.progress} className="h-1 mt-1" />
                 )}

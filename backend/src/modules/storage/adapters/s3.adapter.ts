@@ -1,4 +1,5 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, S3ClientConfig } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, S3ClientConfig } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { FileStorage, UploadMeta, StoredFile } from '../storage.types';
 
 export interface S3AdapterConfig {
@@ -69,5 +70,14 @@ export class S3FileStorageAdapter implements FileStorage {
     }
     // AWS S3 virtual-hosted style
     return `https://${this.bucket}.s3.amazonaws.com/${storagePath}`;
+  }
+
+  async generatePresignedUrl(storagePath: string, expiresInSeconds: number): Promise<string> {
+    if (this.endpoint) {
+      // MinIO: already has public URL
+      return this.getUrl(storagePath);
+    }
+    const command = new GetObjectCommand({ Bucket: this.bucket, Key: storagePath });
+    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
   }
 }

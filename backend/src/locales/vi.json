@@ -66,14 +66,118 @@
       "emailTemplateCategories": "Danh mục",
       "queueMonitor": "Giám sát hàng đợi",
       "queueDashboard": "Bảng điều khiển hàng đợi",
-      "scheduledJobs": "Công việc theo lịch"
+      "scheduledJobs": "Công việc theo lịch",
+      "webhooks": "Webhooks",
+      "webhookEndpoints": "Điểm cuối gửi đi",
+      "webhookChannels": "Kênh nhận vào",
+      "integrations": "Tích hợp"
+    },
+    "webhook": {
+      "page": {
+        "title": "Webhooks",
+        "description": "Quản lý điểm cuối webhook gửi đi"
+      },
+      "secret": {
+        "displayNote": "Sao chép khóa bí mật ngay bây giờ — sẽ không hiển thị lại."
+      },
+      "delivery": {
+        "status": {
+          "success": "Thành công",
+          "retrying": "Đang thử lại",
+          "permanently_failed": "Thất bại",
+          "pending": "Chờ"
+        },
+        "resend": "Gửi lại",
+        "resendSuccess": "Đã thêm vào hàng gửi lại"
+      }
+    },
+    "channel": {
+      "page": {
+        "title": "Kênh nhận vào",
+        "description": "Nhận sự kiện từ đối tác bên ngoài"
+      },
+      "secret": {
+        "displayNote": "Lưu khóa bí mật ngay bây giờ — sẽ không hiển thị lại."
+      },
+      "rotate": {
+        "success": "Đã xoay khóa — sao chép khóa mới ngay"
+      }
+    },
+    "integration": {
+      "page": {
+        "title": "Thị trường tích hợp",
+        "description": "Kết nối dịch vụ bên thứ ba"
+      },
+      "status": {
+        "connected": "Đã kết nối",
+        "disconnected": "Đã ngắt kết nối",
+        "error": "Lỗi"
+      },
+      "actions": {
+        "connect": "Kết nối",
+        "disconnect": "Ngắt kết nối",
+        "reconnect": "Kết nối lại",
+        "test": "Kiểm tra",
+        "connectSuccess": "Đã kết nối tích hợp",
+        "disconnectSuccess": "Đã ngắt kết nối",
+        "testSuccess": "Kết nối OK"
+      }
     },
     "queue": {
-      "dashboard": { "title": "Giám sát hàng đợi", "description": "Xem trạng thái hàng đợi theo thời gian thực" },
-      "stats": { "waiting": "Chờ", "active": "Đang xử lý", "completed": "Hoàn thành", "failed": "Thất bại", "delayed": "Trì hoãn", "paused": "Tạm dừng", "totalFailed": "Tổng thất bại", "totalWaiting": "Tổng chờ", "totalActive": "Tổng đang xử lý" },
-      "job": { "id": "ID công việc", "name": "Tên", "state": "Trạng thái", "attempts": "Số lần thử", "progress": "Tiến độ", "created": "Tạo lúc", "processed": "Xử lý lúc", "finished": "Kết thúc lúc", "error": "Lỗi", "stacktrace": "Stack trace", "payload": "Dữ liệu", "retry": "Thử lại", "remove": "Xóa", "retrySuccess": "Đã thêm vào hàng thử lại", "removeSuccess": "Đã xóa công việc" },
-      "scheduled": { "title": "Công việc theo lịch", "description": "Quản lý các công việc định kỳ", "name": "Tên", "schedule": "Lịch", "lastRun": "Lần chạy cuối", "nextRun": "Lần chạy kế tiếp", "status": "Trạng thái", "enabled": "Bật", "disabled": "Tắt", "edit": "Chỉnh sửa", "runNow": "Chạy ngay", "runNowConfirm": "Công việc sẽ được thêm vào hàng đợi ngay lập tức.", "updateSuccess": "Đã cập nhật lịch", "triggerSuccess": "Đã kích hoạt công việc" },
-      "drain": { "title": "Xóa hàng đợi", "description": "Xóa tất cả công việc đang chờ. Các công việc đang xử lý sẽ không bị ảnh hưởng.", "confirm": "Xóa hàng đợi", "success": "Đã xóa hàng đợi" }
+      "dashboard": {
+        "title": "Giám sát hàng đợi",
+        "description": "Xem trạng thái hàng đợi theo thời gian thực"
+      },
+      "stats": {
+        "waiting": "Chờ",
+        "active": "Đang xử lý",
+        "completed": "Hoàn thành",
+        "failed": "Thất bại",
+        "delayed": "Trì hoãn",
+        "paused": "Tạm dừng",
+        "totalFailed": "Tổng thất bại",
+        "totalWaiting": "Tổng chờ",
+        "totalActive": "Tổng đang xử lý"
+      },
+      "job": {
+        "id": "ID công việc",
+        "name": "Tên",
+        "state": "Trạng thái",
+        "attempts": "Số lần thử",
+        "progress": "Tiến độ",
+        "created": "Tạo lúc",
+        "processed": "Xử lý lúc",
+        "finished": "Kết thúc lúc",
+        "error": "Lỗi",
+        "stacktrace": "Stack trace",
+        "payload": "Dữ liệu",
+        "retry": "Thử lại",
+        "remove": "Xóa",
+        "retrySuccess": "Đã thêm vào hàng thử lại",
+        "removeSuccess": "Đã xóa công việc"
+      },
+      "scheduled": {
+        "title": "Công việc theo lịch",
+        "description": "Quản lý các công việc định kỳ",
+        "name": "Tên",
+        "schedule": "Lịch",
+        "lastRun": "Lần chạy cuối",
+        "nextRun": "Lần chạy kế tiếp",
+        "status": "Trạng thái",
+        "enabled": "Bật",
+        "disabled": "Tắt",
+        "edit": "Chỉnh sửa",
+        "runNow": "Chạy ngay",
+        "runNowConfirm": "Công việc sẽ được thêm vào hàng đợi ngay lập tức.",
+        "updateSuccess": "Đã cập nhật lịch",
+        "triggerSuccess": "Đã kích hoạt công việc"
+      },
+      "drain": {
+        "title": "Xóa hàng đợi",
+        "description": "Xóa tất cả công việc đang chờ. Các công việc đang xử lý sẽ không bị ảnh hưởng.",
+        "confirm": "Xóa hàng đợi",
+        "success": "Đã xóa hàng đợi"
+      }
     },
     "auth": {
       "login": "Đăng nhập",
@@ -98,9 +202,14 @@
       "socialLoginFailed": "Đăng nhập mạng xã hội thất bại. Vui lòng thử lại."
     },
     "common": {
+      "cancel": "Hủy",
+      "saveChanges": "Lưu thay đổi",
+      "addNew": "Thêm mới",
       "edit": "Chỉnh sửa",
       "delete": "Xóa",
-      "deleteWarning": "Hành động này không thể hoàn tác."
+      "close": "Đóng",
+      "deleteWarning": "Hành động này không thể hoàn tác.",
+      "unexpectedError": "Đã xảy ra lỗi không mong đợi. Vui lòng thử lại."
     },
     "users": {
       "title": "Quản lý người dùng",
@@ -129,11 +238,25 @@
       "updateSuccess": "Đã cập nhật người dùng",
       "updateFailed": "Cập nhật thất bại",
       "createSuccess": "Tạo người dùng thành công",
-      "createFailed": "Tạo người dùng thất bại"
+      "createFailed": "Tạo người dùng thất bại",
+      "personalInfo": "Thông tin cá nhân",
+      "phoneNumber": "Số điện thoại",
+      "address": "Địa chỉ",
+      "city": "Thành phố",
+      "country": "Quốc gia",
+      "accountSettings": "Cài đặt tài khoản",
+      "ranking": "Xếp hạng",
+      "points": "Điểm số",
+      "security": "Cài đặt bảo mật",
+      "tempPasswordHint": "Người dùng sẽ được yêu cầu đổi mật khẩu này trong lần đăng nhập đầu tiên.",
+      "user": "Người dùng",
+      "contact": "Liên hệ",
+      "lastLogin": "Đăng nhập cuối",
+      "storageUsed": "Dung lượng dùng"
     },
     "roles": {
       "title": "Vai trò & Phân quyền",
-      "description": "Quản lý vai trò và quyền hạn trong hệ thống",
+      "description": "Mô tả",
       "addRole": "Tạo vai trò",
       "roleName": "Tên vai trò",
       "type": "Loại",
@@ -151,7 +274,6 @@
       "editDesc": "Cấu hình mức truy cập và hành động cho vai trò này trên toàn bộ các module hệ thống.",
       "roleCode": "Mã (Code)",
       "roleCodeDesc": "Chỉ chứa chữ thường và dấu gạch dưới (vd: content_editor)",
-      "description": "Mô tả",
       "createBtn": "Tạo vai trò",
       "savePermissions": "Lưu quyền hạn",
       "permissionsSaved": "Đã lưu phân quyền",
@@ -170,7 +292,9 @@
       "moduleAudit": "Nhật ký kiểm tra",
       "moduleAuditDesc": "Theo dõi hoạt động hệ thống",
       "moduleNotification": "Thông báo",
-      "moduleNotificationDesc": "Cảnh báo và tin nhắn đẩy"
+      "moduleNotificationDesc": "Cảnh báo và tin nhắn đẩy",
+      "createSuccess": "Tạo vai trò thành công",
+      "updateSuccess": "Cập nhật vai trò thành công"
     },
     "dashboard": {
       "welcome": "Xin chào, {{name}}! Đây là tổng quan hệ thống.",
@@ -216,7 +340,6 @@
       "tabSystem": "Hệ thống",
       "tabEmail": "Email",
       "tabNotifications": "Thông báo",
-      "tabNotifications": "Thông báo",
       "tabStorage": "Lưu trữ",
       "tabSocialAuth": "Xác thực mạng xã hội",
       "autoSaved": "Thay đổi được lưu tự động.",
@@ -247,14 +370,46 @@
       "searchPlaceholder": "Tìm kiếm file...",
       "filterAll": "Tất cả",
       "filterImages": "Ảnh",
-      "filterDocuments": "Tài liệu"
-    },
-    "common": {
-      "cancel": "Hủy",
-      "saveChanges": "Lưu thay đổi",
-      "addNew": "Thêm mới",
-      "edit": "Chỉnh sửa",
-      "delete": "Xóa"
+      "filterDocuments": "Tài liệu",
+      "movedToFolder": "Đã di chuyển file vào thư mục",
+      "movedToRoot": "Đã di chuyển file vào thư mục gốc",
+      "moveFailed": "Di chuyển file thất bại",
+      "moveTo": "Di chuyển đến",
+      "rootFolder": "Thư mục gốc",
+      "noFolders": "Không có thư mục nào",
+      "moving": "Đang di chuyển...",
+      "moveBtn": "Di chuyển",
+      "noPreview": "Không có bản xem trước cho loại tệp này",
+      "size": "Kích thước",
+      "type": "Loại",
+      "uploadedAt": "Tải lên lúc",
+      "download": "Tải xuống",
+      "fileNameMax": "Tên tệp không được vượt quá 255 ký tự",
+      "renameSuccess": "Đổi tên file thành công",
+      "renameFailed": "Đổi tên file thất bại",
+      "unsupportedFormat": "Định dạng tệp không được hỗ trợ",
+      "fileTooLarge": "Kích thước tệp quá lớn",
+      "uploadFailed": "Tải lên thất bại",
+      "dragDropHint": "Kéo thả tệp vào đây, hoặc click để chọn",
+      "supportedFormats": "Định dạng hỗ trợ",
+      "folderNameRequired": "Tên thư mục là bắt buộc",
+      "folderNameMax": "Tên thư mục không được vượt quá 255 ký tự",
+      "folderNameInvalid": "Tên thư mục chứa ký tự không hợp lệ",
+      "createFolderSuccess": "Tạo thư mục thành công",
+      "folderExists": "Thư mục với tên này đã tồn tại",
+      "folderDepthExceeded": "Vượt quá độ sâu thư mục tối đa",
+      "createFolderFailed": "Tạo thư mục thất bại",
+      "createSubFolder": "Tạo thư mục con",
+      "createFolderNew": "Thư mục mới",
+      "folderName": "Tên thư mục",
+      "folderNamePlaceholder": "Nhập tên thư mục...",
+      "creating": "Đang tạo...",
+      "createFolderBtn": "Tạo thư mục",
+      "bulkMove": {
+        "title": "Di chuyển {{count}} file",
+        "pending": "Đang di chuyển...",
+        "confirm": "Di chuyển"
+      }
     },
     "emailTemplates": {
       "title": "Mẫu Email",
@@ -356,6 +511,24 @@
         "enterImageUrl": "Nhập URL hình ảnh:",
         "enterParamKey": "Nhập tên tham số (vd: ho_ten):"
       }
+    },
+    "profile": {
+      "updateSuccess": "Cập nhật hồ sơ thành công",
+      "updateError": "Cập nhật hồ sơ thất bại",
+      "revokeSuccess": "Hủy phiên đăng nhập thành công",
+      "revokeError": "Hủy phiên đăng nhập thất bại",
+      "title": "Hồ sơ của tôi",
+      "personalInfo": "Thông tin cá nhân",
+      "displayName": "Tên hiển thị",
+      "changePassword": "Đổi mật khẩu",
+      "linkedAccounts": "Tài khoản liên kết",
+      "oauthOnly": "Tài khoản này được xác thực qua OAuth và không có mật khẩu cục bộ.",
+      "activeSessions": "Phiên hoạt động",
+      "sessionTooltip": "Các thiết bị này hiện đang đăng nhập vào tài khoản của bạn. Bạn có thể hủy bất kỳ phiên nào.",
+      "device": "Thiết bị",
+      "unknownDevice": "Thiết bị không xác định",
+      "created": "Đăng nhập lúc",
+      "revoke": "Hủy bỏ"
     }
   }
 }

@@ -11,6 +11,31 @@ import {
 import { prisma } from '@common/db/prisma';
 import { UpdateProfileDto, ChangePasswordDto } from './user.schema';
 import { PaginationQuery } from '@common/utils/pagination.util';
+import { UserContactInfo } from './user.types';
+
+export async function getUserContactInfo(userId: string): Promise<UserContactInfo | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, phoneNumber: true },
+  });
+  if (!user) return null;
+  return { email: user.email, phone: user.phoneNumber ?? null };
+}
+
+export async function getAllActiveUsers(): Promise<Array<{ id: string }>> {
+  return prisma.user.findMany({
+    where: { status: 'active', deletedAt: null },
+    select: { id: true },
+  });
+}
+
+export async function getUsersByRoleId(roleId: string): Promise<Array<{ id: string }>> {
+  const userRoles = await prisma.userRole.findMany({
+    where: { roleId },
+    select: { userId: true },
+  });
+  return userRoles.map((ur) => ({ id: ur.userId }));
+}
 
 export async function getMyProfile(userId: string) {
   const user = await userRepo.findById(userId);
@@ -215,6 +240,22 @@ export async function adminUpdateUser(
     await require('../audit/index').auditLog('user.updated', { actorId, entityType: 'User', entityId: userId });
   } catch {}
   return updated;
+}
+
+export async function unlockUser(userId: string, actorId: string): Promise<void> {
+  const { totpRepository } = require('../auth/totp/totp.repository') as typeof import('../auth/totp/totp.repository');
+  await totpRepository.clearUserLock(userId);
+  try {
+    await require('../audit/index').auditLog('auth.account_unlocked', { actorId, entityType: 'User', entityId: userId });
+  } catch {}
+}
+
+export async function forceDisable2FA(adminId: string, userId: string): Promise<void> {
+  const { totpService } = require('../auth/totp/totp.service') as typeof import('../auth/totp/totp.service');
+  await totpService.adminDisable(userId);
+  try {
+    await require('../audit/index').auditLog('auth.2fa_admin_disabled', { actorId: adminId, entityType: 'User', entityId: userId });
+  } catch {}
 }
 
 export async function adminDeleteUser(userId: string, actorId: string) {

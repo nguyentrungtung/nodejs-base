@@ -13,6 +13,7 @@ import {
   EXPORT_MAX_ROWS,
   EXPORT_SYNC_THRESHOLD,
 } from './user.repository';
+import { totpService } from '../auth/totp/totp.service';
 
 export async function getMyProfile(req: Request, res: Response, next: NextFunction) {
   try {
@@ -217,6 +218,89 @@ export async function downloadExport(req: Request, res: Response, next: NextFunc
     res.setHeader('Content-Disposition', `attachment; filename="${meta.filename}"`);
     res.setHeader('X-Export-Count', meta.rowCount ?? 0);
     return res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+}
+
+// ─── 2FA Self-service ─────────────────────────────────────────────────────────
+
+export async function get2faStatus(req: Request, res: Response, next: NextFunction) {
+  try {
+    const status = await totpService.getStatus(requireUser(req).sub);
+    res.json(success(status));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function setup2fa(req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = requireUser(req);
+    const result = await totpService.initSetup(user.sub, user.email);
+    res.status(201).json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function confirm2fa(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { setupToken, totpCode } = req.body as { setupToken: string; totpCode: string };
+    const result = await totpService.confirmSetup(setupToken, totpCode);
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function disable2fa(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { totpCode } = req.body as { totpCode: string };
+    const userId = requireUser(req).sub;
+    // Verify current TOTP before disabling
+    const { totpRepository } = require('../auth/totp/totp.repository') as typeof import('../auth/totp/totp.repository');
+    const { decryptSecret } = require('../../common/utils/totp-encrypt.util') as typeof import('../../common/utils/totp-encrypt.util');
+    const record = await totpRepository.findSecretByUserId(userId);
+    if (!record?.enabled) {
+      return res.status(404).json({ success: false, error: { message: '2FA is not enabled' } });
+    }
+    const secret = decryptSecret(record.secret);
+    if (!totpService.checkTotp(totpCode, secret)) {
+      return res.status(401).json({ success: false, error: { message: 'Invalid TOTP code' } });
+    }
+    await totpService.disable(userId);
+    res.json(success({ message: '2FA disabled successfully' }));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function regenerateBackupCodes(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { totpCode } = req.body as { totpCode: string };
+    const result = await totpService.regenerateBackupCodes(requireUser(req).sub, totpCode);
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+// ─── Admin 2FA & unlock ───────────────────────────────────────────────────────
+
+export async function adminDisable2fa(req: Request, res: Response, next: NextFunction) {
+  try {
+    await userService.forceDisable2FA(requireUser(req).sub, req.params['id'] as string);
+    res.json(success({ message: '2FA disabled for user' }));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function adminUnlockUser(req: Request, res: Response, next: NextFunction) {
+  try {
+    await userService.unlockUser(req.params['id'] as string, requireUser(req).sub);
+    res.json(success({ message: 'Account unlocked successfully' }));
   } catch (e) {
     next(e);
   }
