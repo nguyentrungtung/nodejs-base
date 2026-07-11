@@ -7,6 +7,7 @@ export type DispatchNotificationDto = {
   body: string;
   payload?: Record<string, unknown>;
   channels: NotificationChannel[];
+  deduplicationKey?: string;
 };
 
 export interface ChannelHandler {
@@ -22,5 +23,6 @@ export type NotificationSummary = {
   channel: string;
   readAt: Date | null;
   sentAt: Date | null;
+  errorMessage: string | null;
   createdAt: Date;
 };

@@ -1,5 +1,6 @@
 import * as storageRepo from './storage.repository';
-import { getStorageAdapter, getStorageAdapterForProvider } from './storage.factory';
+import * as shareRepo from './share.repository';
+import { getStorageAdapter, getStorageAdapterForProvider, getActiveProvider } from './storage.factory';
 import { UploadMeta } from './storage.types';
 import { NotFoundException, UnprocessableException } from '@common/exception';
 import { HttpException } from '@common/exception/http.exception';
@@ -40,8 +41,6 @@ const ALLOWED_MIME_TYPES = new Set([
 
 // Video files can be larger — up to 200 MB
 const VIDEO_MAX_SIZE_BYTES = 200 * 1024 * 1024;
-
-const PRESIGNED_URL_TTL_SECONDS = 3600; // 1 hour default
 
 const MAX_FILE_SIZE_BYTES = config.storage.maxFileSizeMb * 1024 * 1024;
 
@@ -163,8 +162,11 @@ export async function updateFileMeta(
 export async function deleteFile(id: string) {
   const file = await storageRepo.findFileById(id);
   if (!file) throw new NotFoundException('File not found');
-  // Use the file's own provider so deletion targets the correct backend
-  // (avoids cross-provider mismatch when switching between local and minio)
+
+  // P34 delete pipeline:
+  // Step 1: Revoke all active share links so tokens stop resolving immediately
+  await shareRepo.revokeAllByFileId(id);
+  // Step 2: Delete physical file from storage backend (use file's original provider)
   const adapter = await getStorageAdapterForProvider(file.provider);
   await adapter.delete(file.storagePath);
   if (file.thumbnailPath) {
@@ -174,6 +176,7 @@ export async function deleteFile(id: string) {
       // thumbnail deletion is non-fatal
     }
   }
+  // Step 3: Soft-delete the DB record
   await storageRepo.softDeleteFile(id);
   eventBus.emit('storage.freed', { userId: file.uploadedBy, bytes: file.sizeBytes });
 }
@@ -182,6 +185,10 @@ export async function bulkDeleteFiles(ids: string[]): Promise<{ deleted: number;
   if (ids.length === 0) return { deleted: 0, failed: [] };
   const files = await storageRepo.findFilesByIds(ids);
   const failed: string[] = [];
+
+  // Revoke all share links for these files upfront (non-fatal per file)
+  await Promise.all(ids.map((id) => shareRepo.revokeAllByFileId(id).catch(() => {})));
+
   await Promise.all(
     files.map(async (file) => {
       try {
@@ -212,7 +219,7 @@ export async function getStorageStats() {
 
 export async function getPresignedUrl(
   id: string,
-  expiresInSeconds: number = PRESIGNED_URL_TTL_SECONDS
+  expiresInSeconds: number = config.storage.presignedUrlTtl
 ): Promise<{ url: string; expiresAt: string }> {
   const file = await storageRepo.findFileById(id);
   if (!file) throw new NotFoundException('File not found');
@@ -229,4 +236,82 @@ export async function getPresignedUrl(
     url,
     expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
   };
+}
+
+// ─── Presigned Upload (cloud providers only) ────────────────────────────────
+
+/** Returns the active upload method so the frontend can choose the right upload path. */
+export async function getUploadConfig(): Promise<{ method: 'multipart' | 'presigned'; provider: string }> {
+  const provider = await getActiveProvider();
+  const supportsPresigned = provider === 's3' || provider === 'minio' || provider === 'gcs';
+  return { method: supportsPresigned ? 'presigned' : 'multipart', provider };
+}
+
+/**
+ * Phase 1 of presigned upload: validate the file metadata, check quota,
+ * then return a short-lived PUT URL for the client to upload directly to S3/GCS.
+ */
+export async function initiatePresignedUpload(dto: {
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  folderId?: string | null;
+}): Promise<{ uploadUrl: string; key: string; publicUrl: string | null; provider: string; expiresAt: string }> {
+  if (!ALLOWED_MIME_TYPES.has(dto.mimeType)) {
+    throw new UnprocessableException(`File type '${dto.mimeType}' is not allowed`);
+  }
+  const isVideo = dto.mimeType.startsWith('video/');
+  const maxBytes = isVideo ? VIDEO_MAX_SIZE_BYTES : MAX_FILE_SIZE_BYTES;
+  const maxMb = isVideo ? 200 : config.storage.maxFileSizeMb;
+  if (dto.sizeBytes > maxBytes) {
+    throw new UnprocessableException(`File size exceeds the maximum allowed size of ${maxMb}MB`);
+  }
+
+  const quotaSetting = await findSettingByKey('storage.default_quota_bytes');
+  const globalQuota = quotaSetting ? Number(quotaSetting.value) : 0;
+  if (globalQuota > 0) {
+    const used = await getUserStorageUsed(dto.uploadedBy);
+    if (Number(used) + dto.sizeBytes > globalQuota) {
+      throw new HttpException(422, 'STORAGE_QUOTA_EXCEEDED', 'Storage quota exceeded');
+    }
+  }
+
+  const adapter = await getStorageAdapter();
+  if (typeof adapter.generatePresignedUploadUrl !== 'function') {
+    throw new UnprocessableException('Current storage provider does not support presigned upload. Use POST /upload instead.');
+  }
+
+  const ttl = config.storage.presignedUrlTtl;
+  const result = await adapter.generatePresignedUploadUrl(dto.originalName, dto.mimeType, dto.sizeBytes, ttl);
+  return { ...result, expiresAt: new Date(Date.now() + ttl * 1000).toISOString() };
+}
+
+/**
+ * Phase 2 of presigned upload: after the client has PUT the file directly to S3/GCS,
+ * record the metadata in the database and emit the domain event.
+ * Thumbnail generation is skipped (no buffer available); add via background job if needed.
+ */
+export async function confirmPresignedUpload(dto: {
+  key: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  folderId?: string | null;
+  provider: string;
+  publicUrl: string | null;
+}): Promise<import('./storage.types').FileMeta> {
+  const record = await storageRepo.createFileRecord({
+    originalName: dto.originalName,
+    storagePath: dto.key,
+    publicUrl: dto.publicUrl,
+    mimeType: dto.mimeType,
+    sizeBytes: dto.sizeBytes,
+    provider: dto.provider,
+    uploadedBy: dto.uploadedBy,
+    folderId: dto.folderId ?? null,
+  });
+  eventBus.emit('storage.used', { userId: dto.uploadedBy, bytes: dto.sizeBytes });
+  return record;
 }

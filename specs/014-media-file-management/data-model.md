@@ -20,8 +20,8 @@ The primary entity. Each row represents one file that has been uploaded.
 | `mime_type` | VARCHAR | NOT NULL | e.g., `image/jpeg`. Validated server-side on upload. |
 | `size_bytes` | INTEGER | NOT NULL, > 0 | File size in bytes |
 | `provider` | VARCHAR | NOT NULL | `local` / `s3` / `minio` / `gcs`. Set at upload time. Used for targeted deletion. |
-| `uploaded_by` | UUID | FK → tbl_users.id, NOT NULL | Uploader identity |
-| `folder_id` | UUID | FK → tbl_folders.id, NULLABLE | Virtual folder assignment. NULL = root. |
+| `uploaded_by` | UUID | Logical Link → tbl_users.id (relationMode = 'prisma'), NOT NULL | Uploader identity |
+| `folder_id` | UUID | Logical Link → tbl_folders.id (relationMode = 'prisma'), NULLABLE | Virtual folder assignment. NULL = root. |
 | `deleted_at` | TIMESTAMPTZ | NULLABLE | Soft delete. Queries exclude rows where `deleted_at IS NOT NULL`. |
 | `created_at` | TIMESTAMPTZ | NOT NULL, default now() | Upload timestamp |
 | `updated_at` | TIMESTAMPTZ | NOT NULL, auto-update | Last metadata change |
@@ -43,7 +43,7 @@ Self-referential tree structure. Depth is computed, not stored.
 |--------|------|-------------|-------------|
 | `id` | UUID | PK, default uuid() | Unique folder identifier |
 | `name` | VARCHAR | NOT NULL | Display name. Unique within same parent. |
-| `parent_id` | UUID | FK → tbl_folders.id (self-ref), NULLABLE | Parent folder. NULL = root-level folder. |
+| `parent_id` | UUID | Logical Link → tbl_folders.id (self-ref, relationMode = 'prisma'), NULLABLE | Parent folder. NULL = root-level folder. |
 | `deleted_at` | TIMESTAMPTZ | NULLABLE | Soft delete. |
 | `created_at` | TIMESTAMPTZ | NOT NULL, default now() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NOT NULL, auto-update | Last update |
@@ -113,10 +113,10 @@ For public share link feature (not yet implemented).
 | Column | Type | Description |
 |--------|------|-------------|
 | `id` | UUID | PK |
-| `file_id` | UUID | FK → tbl_files.id |
+| `file_id` | UUID | Logical Link → tbl_files.id (relationMode = 'prisma') |
 | `token` | VARCHAR(64) | Cryptographically random, unique |
 | `expires_at` | TIMESTAMPTZ | Link expiry |
-| `created_by` | UUID | FK → tbl_users.id |
+| `created_by` | UUID | Logical Link → tbl_users.id (relationMode = 'prisma') |
 | `revoked_at` | TIMESTAMPTZ | NULLABLE — explicit revocation |
 | `created_at` | TIMESTAMPTZ | Creation timestamp |
 

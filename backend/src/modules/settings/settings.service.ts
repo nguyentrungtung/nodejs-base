@@ -57,7 +57,7 @@ export async function updateSetting(key: string, dto: UpdateSettingDto, actorId?
 
   const result = await settingsRepo.upsert(key, dto.value, actorId);
 
-  if (key.startsWith('storage.')) invalidateStorageAdapterCache();
+  if (key.startsWith('storage.')) await invalidateStorageAdapterCache();
 
   eventBus.emit('setting.updated', {
     key,
@@ -93,6 +93,48 @@ export async function testStorageConnection(
     const message = err instanceof Error ? err.message : 'Connection failed';
     return { connected: false, error: message };
   }
+}
+
+export interface SecurityPolicy {
+  require2fa: boolean;
+  lockoutEnabled: boolean;
+  lockoutThreshold: number;
+  lockoutDurationMin: number;
+  passwordMinLength: number;
+  passwordRequireUpper: boolean;
+  passwordRequireNumber: boolean;
+  passwordRequireSpecial: boolean;
+  maxSessionsPerUser: number;
+}
+
+export async function getSecurityPolicy(): Promise<SecurityPolicy> {
+  const settings = await settingsRepo.findByGroup('security');
+  const map = new Map(settings.map((s) => [s.key, s.value]));
+  return {
+    require2fa: (map.get('security.require_2fa') as boolean) ?? false,
+    lockoutEnabled: (map.get('security.lockout_enabled') as boolean) ?? true,
+    lockoutThreshold: (map.get('security.lockout_threshold') as number) ?? 5,
+    lockoutDurationMin: (map.get('security.lockout_duration_min') as number) ?? 15,
+    passwordMinLength: (map.get('security.password_min_length') as number) ?? 8,
+    passwordRequireUpper: (map.get('security.password_require_upper') as boolean) ?? false,
+    passwordRequireNumber: (map.get('security.password_require_number') as boolean) ?? true,
+    passwordRequireSpecial: (map.get('security.password_require_special') as boolean) ?? false,
+    maxSessionsPerUser: (map.get('security.max_sessions_per_user') as number) ?? 10,
+  };
+}
+
+export async function updateSecuritySettings(updates: Record<string, unknown>, actorId?: string): Promise<SettingSummary[]> {
+  const results = await Promise.all(
+    Object.entries(updates)
+      .filter(([key]) => key.startsWith('security.'))
+      .map(([key, value]) => updateSetting(key, { value }, actorId))
+  );
+  try {
+    await require('../audit/index').auditLog('auth.security_settings_changed', { actorId, entityType: 'Setting', details: updates });
+  } catch (auditErr) {
+    require('@common/logger/logger').logger.error({ err: auditErr }, 'Audit log failed');
+  }
+  return results;
 }
 
 export async function testSmtpConnection(

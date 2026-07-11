@@ -44,7 +44,7 @@ Known gaps for future work (prioritised in research.md): GCS implementation, AWS
 - `STORAGE_PROVIDER` env (local / s3 / minio / gcs)
 - `UPLOAD_DIR`, `MAX_FILE_SIZE_MB`, `BASE_URL`, `FOLDER_MAX_DEPTH` env
 - `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` env
-- Runtime override via `storage.*` settings in `tbl_settings` (Redis-cached, 60s TTL)
+- Runtime override via `storage.*` settings in `tbl_settings` (Redis-cached, invalidated via Redis config-version key)
 
 **Testing**: Jest + Supertest (backend), Vitest + RTL (frontend)
 
@@ -53,7 +53,7 @@ Known gaps for future work (prioritised in research.md): GCS implementation, AWS
 **Performance Goals**:
 - Upload response: < 3s for ≤10 MB file on standard server connection
 - File list API: p95 < 200ms (indexed PostgreSQL reads)
-- Provider switch takes effect: ≤60s (cache TTL)
+- Provider switch takes effect: next request after admin saves setting (Redis config-version invalidation — no TTL delay)
 
 **Constraints**:
 - Max file size: 10 MB (configurable, validated both client and server)
@@ -77,7 +77,7 @@ Known gaps for future work (prioritised in research.md): GCS implementation, AWS
 |-----------|--------|-------|
 | **P2 — Modular Monolith** | ✅ PASS | `src/modules/storage/` is self-contained. Folder sub-module nested within. No leaking into other modules. |
 | **P3 — Layered Architecture** | ✅ PASS | Controller → Service → Repository per both `storage` and `folder` sub-modules |
-| **P6 — Singleton Pattern** | ✅ PASS | Storage adapter instance cached in module-level variable with TTL; not re-instantiated per request |
+| **P6 — Singleton Pattern** | ✅ PASS | Storage adapter instance cached in process memory; Redis key `storage:config-version` governs when to rebuild (P34-compliant, no module-level TTL) |
 | **P7 — Cross-Module Comms** | ✅ PASS | `storage/index.ts` exports only what's needed. `MediaPickerDialog` calls REST API, not internal service directly. |
 | **P9 — DB Standards** | ✅ PASS | `tbl_files`, `tbl_folders` have `id`, `created_at`, `updated_at`. Columns are `snake_case`. |
 | **P10 — Migration** | ✅ PASS | Tables created via Prisma migrations |
@@ -123,7 +123,7 @@ backend/
 │           ├── storage.controller.ts    ← HTTP layer (upload, list, get, update, delete)
 │           ├── storage.service.ts       ← Business logic + MIME/size validation
 │           ├── storage.repository.ts    ← Prisma CRUD for tbl_files
-│           ├── storage.factory.ts       ← Provider factory (reads settings → builds adapter, 60s cache)
+│           ├── storage.factory.ts       ← Provider factory (reads settings → builds adapter, invalidated via Redis config-version)
 │           ├── storage.routes.ts        ← Express router with multer + requirePermission
 │           ├── storage.types.ts         ← FileStorage interface, UploadMeta, StoredFile, FileMeta
 │           ├── index.ts                 ← Barrel export
@@ -193,7 +193,7 @@ Minimal 3-method interface makes adding new adapters trivial. Any S3-compatible 
 #### A.2 — Provider Factory (Dynamic + Cached)
 
 ```ts
-// Reads provider from settings (DB→Redis) → builds adapter → caches 60s
+// Reads provider from settings (DB→Redis) → builds adapter; process-cached, rebuilt when Redis storage:config-version changes
 export async function getStorageAdapter(): Promise<FileStorage>
 
 // Targets file's OWN provider, not current setting — prevents deletion cross-provider mismatch
@@ -274,18 +274,49 @@ Implement `GcsFileStorageAdapter` using `@google-cloud/storage`:
 
 ---
 
-### Existing — Phase E: AWS S3 Signed URLs
+### Existing — Phase E: Presigned URLs (Read + Upload)
 
-**Status**: Implemented ✅
+**CRITICAL DISTINCTION**: There are **two completely different presigned URL types** in this system:
 
-`generatePresignedUrl(storagePath, expiresInSeconds)` added to `FileStorage` interface in `storage.types.ts`. Implementations:
+#### E.1 — Read Presigned URL (GET) ✅ Implemented
+
+For **viewing/downloading** private files from S3/GCS without a public URL.
+
+`generatePresignedUrl(storagePath, expiresInSeconds)` in `FileStorage` interface:
 - S3/MinIO adapter: `GetObjectCommand` via `@aws-sdk/s3-request-presigner`
+- GCS adapter: `file.getSignedUrl({action: 'read', expires: ...})`
 - Local adapter: returns direct `BASE_URL` path (already public)
-- GCS adapter: stub (returns error — see Phase D)
 
-API: `GET /api/v1/files/:id/url?ttl=3600` → `{url: string, expiresAt: ISO}` — gated by `storage.view` permission.
+API: `GET /api/v1/files/:id/url?ttl=3600` → `{url: string, expiresAt: ISO}` — gated by `storage.view`.
 
-**Remaining gap**: Frontend components (`FileCard.tsx`, `FilePreviewModal.tsx`) still use `file.publicUrl` directly and do not fall back to presigned URL when `publicUrl` is null. Wired via `useFilePresignedUrl` hook but not yet used in display components. Tracked as US9 in tasks.md.
+#### E.2 — Upload Presigned URL (PUT) ✅ Implemented
+
+For **direct client-to-S3/GCS upload** — bypasses the backend server entirely. Only for cloud providers (s3, minio, gcs). Local provider always uses multipart upload (see E.3).
+
+`generatePresignedUploadUrl?(originalName, mimeType, sizeBytes, ttl)` — optional method on `FileStorage`:
+- S3/MinIO adapter: `PutObjectCommand` via `@aws-sdk/s3-request-presigner` → returns `{uploadUrl, key, publicUrl, provider}`
+- GCS adapter: `file.getSignedUrl({action: 'write', contentType, expires: ...})`
+- Local adapter: **not implemented** — method undefined, service throws 422
+
+3-step upload flow for cloud providers:
+1. `GET /api/v1/files/upload-config` → `{method: 'presigned'|'multipart', provider: string}` — frontend uses this to choose path
+2. `POST /api/v1/files/presign-upload` with `{originalName, mimeType, sizeBytes, folderId?}` → `{uploadUrl, key, publicUrl, provider, expiresAt}` — backend validates MIME/quota, generates PUT URL
+3. Client `PUT {uploadUrl}` directly to S3/GCS (no auth header, URL is pre-signed)
+4. `POST /api/v1/files/confirm-upload` with `{key, originalName, mimeType, sizeBytes, provider, publicUrl?, folderId?}` → `201 FileMeta` — backend creates DB record, emits `storage.used` event
+
+**Note**: Thumbnail generation is skipped for presigned uploads (no buffer in backend). Add background job for cloud thumbnail generation if needed.
+
+#### E.3 — Multipart Upload (Local only)
+
+`POST /api/v1/files/upload` (multipart/form-data) — routes file buffer through backend. Only used when provider = `local`. Still works for all providers as a fallback but is inefficient for S3/MinIO (double bandwidth: client → backend → S3).
+
+#### E.4 — Share Link (public token)
+
+Separate from presigned URLs. `tbl_file_share_links` stores 64-char hex tokens. `GET /share/:token` resolves to `publicUrl` or generates a read presigned URL internally, then 302-redirects. TTL configurable via `SHARE_LINK_EXPIRY_DAYS` env (default 7 days).
+
+**TTL configuration** (both in env):
+- `SHARE_LINK_EXPIRY_DAYS=7` — share link token lifetime
+- `STORAGE_PRESIGNED_URL_TTL=3600` — GET read presigned URL TTL; also used for PUT upload TTL
 
 ---
 

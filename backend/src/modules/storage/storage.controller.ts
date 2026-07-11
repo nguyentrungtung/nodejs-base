@@ -48,7 +48,7 @@ export async function uploadFile(req: Request, res: Response, next: NextFunction
       return;
     }
     const folderId = req.body?.folderId ?? null;
-    const result = await storageService.uploadFile(file, req.user!.sub, folderId);
+    const result = await storageService.uploadFile(file, req.user!.sub!, folderId);
     res.status(201).json(success(result));
   } catch (e) {
     next(e);
@@ -127,7 +127,7 @@ export async function getPresignedUrl(req: Request, res: Response, next: NextFun
 export async function createShareLink(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { expiryDays } = req.body as { expiryDays?: number };
-    const result = await shareService.createShareLink(req.params.id!, req.user!.sub, expiryDays);
+    const result = await shareService.createShareLink(req.params.id!, req.user!.sub!, expiryDays);
     res.status(201).json(success(result));
   } catch (e) {
     next(e);
@@ -147,6 +147,63 @@ export async function resolveShareLink(req: Request, res: Response, next: NextFu
   try {
     const redirectUrl = await shareService.resolveShareLink(req.params.token!);
     res.redirect(302, redirectUrl);
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function getUploadConfig(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await storageService.getUploadConfig();
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function initiatePresignedUpload(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { originalName, mimeType, sizeBytes, folderId } = req.body as {
+      originalName: string;
+      mimeType: string;
+      sizeBytes: number;
+      folderId?: string | null;
+    };
+    const result = await storageService.initiatePresignedUpload({
+      originalName,
+      mimeType,
+      sizeBytes,
+      uploadedBy: req.user!.sub!,
+      folderId,
+    });
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function confirmPresignedUpload(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { key, originalName, mimeType, sizeBytes, folderId, provider, publicUrl } = req.body as {
+      key: string;
+      originalName: string;
+      mimeType: string;
+      sizeBytes: number;
+      folderId?: string | null;
+      provider: string;
+      publicUrl: string | null;
+    };
+    const result = await storageService.confirmPresignedUpload({
+      key,
+      originalName,
+      mimeType,
+      sizeBytes,
+      uploadedBy: req.user!.sub!,
+      folderId,
+      provider,
+      publicUrl: publicUrl ?? null,
+    });
+    res.status(201).json(success(result));
   } catch (e) {
     next(e);
   }

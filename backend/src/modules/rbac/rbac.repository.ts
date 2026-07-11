@@ -113,6 +113,9 @@ export async function softDeleteRole(id: string): Promise<void> {
   if (!existing) throw new NotFoundException('Role not found');
   if (existing.isSystem) throw new ForbiddenException('System roles cannot be deleted');
 
+  // P34 delete pipeline: clean junction tables before soft-deleting the role
+  await prisma.rolePermission.deleteMany({ where: { roleId: id } });
+  await prisma.userRole.deleteMany({ where: { roleId: id } });
   await prisma.role.update({
     where: { id },
     data: { deletedAt: new Date() },

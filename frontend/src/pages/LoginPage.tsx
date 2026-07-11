@@ -6,6 +6,7 @@ import { useAuth } from '@shared/hooks/useAuth';
 import { Button } from '@shared/ui/button';
 import { Input } from '@shared/ui/input';
 import { SocialLoginButtons } from '@features/auth/SocialLoginButtons';
+import { TwoFactorChallenge } from '@features/auth/TwoFactorChallenge';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePublicSettings } from '@entities/settings/settings.api';
@@ -33,11 +34,11 @@ type RegisterForm = z.infer<ReturnType<typeof getRegisterSchema>>;
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-function LoginForm({ onError }: { onError: (msg: string | null) => void }) {
+function LoginForm({ onError, onMfaChallenge }: { onError: (msg: string | null) => void; onMfaChallenge: (token: string) => void }) {
   const { login } = useAuth();
   const navigate = useNavigate();
   const { t } = useTranslation();
-  
+
   const schema = getLoginSchema(t);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginForm>({
     resolver: zodResolver(schema),
@@ -46,10 +47,18 @@ function LoginForm({ onError }: { onError: (msg: string | null) => void }) {
   const onSubmit = async (data: LoginForm) => {
     onError(null);
     try {
-      await login(data.email, data.password);
+      const result = await login(data.email, data.password);
+      if (result.type === 'mfa') {
+        onMfaChallenge(result.challengeToken);
+        return;
+      }
+      if (result.type === 'setup_required') {
+        onError('Two-factor authentication is required. Please set it up in your profile settings after logging in.');
+        return;
+      }
       navigate('/');
     } catch (e: any) {
-      onError(e?.response?.data?.message ?? t('ui.auth.loginFailed'));
+      onError(e?.response?.data?.error?.message ?? e?.response?.data?.message ?? t('ui.auth.loginFailed'));
     }
   };
 
@@ -139,10 +148,12 @@ type Tab = 'login' | 'register';
 export function LoginPage() {
   const [tab, setTab] = useState<Tab>('login');
   const [error, setError] = useState<string | null>(null);
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { data: publicSettings } = usePublicSettings();
-  
+
   const isViEnabled = publicSettings?.['localization.lang_vi'] === 'true' || publicSettings?.['localization.lang_vi'] === true;
   const isFrEnabled = publicSettings?.['localization.lang_fr'] === 'true' || publicSettings?.['localization.lang_fr'] === true;
 
@@ -158,12 +169,31 @@ export function LoginPage() {
   const handleTabChange = (t: Tab) => {
     setTab(t);
     setError(null);
+    setMfaChallengeToken(null);
   };
+
+  const handleMfaSuccess = () => {
+    navigate('/');
+  };
+
+  if (mfaChallengeToken) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="w-full max-w-md rounded-xl border bg-card shadow-sm p-6">
+          <TwoFactorChallenge
+            challengeToken={mfaChallengeToken}
+            onSuccess={handleMfaSuccess}
+            onBack={() => setMfaChallengeToken(null)}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
       <div className="absolute top-4 right-4 flex gap-2">
-        <select 
+        <select
           className="text-sm bg-transparent border-none outline-none cursor-pointer p-1"
           value={i18n.language}
           onChange={(e) => i18n.changeLanguage(e.target.value)}
@@ -173,7 +203,7 @@ export function LoginPage() {
           {isFrEnabled && <option value="fr">Français</option>}
         </select>
       </div>
-      
+
       <div className="w-full max-w-md">
         {/* Card */}
         <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
@@ -202,7 +232,7 @@ export function LoginPage() {
             )}
 
             {tab === 'login' ? (
-              <LoginForm onError={setError} />
+              <LoginForm onError={setError} onMfaChallenge={setMfaChallengeToken} />
             ) : (
               <RegisterForm onError={setError} />
             )}

@@ -58,7 +58,7 @@ model User {
   notifications             Notification[]
   notificationPrefs         NotificationPreference[]
   deviceTokens              DeviceToken[]
-  avatarFile                File?               @relation("UserAvatar", fields: [avatarFileId], references: [id])
+  avatarFile                File?               @relation("UserAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   oauthProviders            OAuthProvider[]
   totpSecret                UserTotpSecret?
   loginAttempts             LoginAttempt[]
@@ -302,7 +302,7 @@ model Folder {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id])
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   children Folder[] @relation("FolderTree")
   files    File[]   @relation("FolderFiles")
 
@@ -328,9 +328,9 @@ model File {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  uploader   User    @relation("UserUploadedFiles", fields: [uploadedBy], references: [id])
+  uploader   User    @relation("UserUploadedFiles", fields: [uploadedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   avatarFor  User[]  @relation("UserAvatar")
-  folder     Folder? @relation("FolderFiles", fields: [folderId], references: [id])
+  folder     Folder? @relation("FolderFiles", fields: [folderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   shareLinks FileShareLink[]
 
   @@index([uploadedBy])
@@ -349,7 +349,7 @@ model FileShareLink {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   file    File @relation(fields: [fileId], references: [id], onDelete: Cascade)
-  creator User @relation("ShareLinkCreator", fields: [createdBy], references: [id])
+  creator User @relation("ShareLinkCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([token])
   @@index([fileId])
@@ -552,7 +552,7 @@ model EmailTemplate {
   createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz
 
-  category   EmailTemplateCategory @relation(fields: [categoryId], references: [id])
+  category   EmailTemplateCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   params     EmailTemplateParam[]
 
   @@index([slug])
@@ -672,8 +672,8 @@ model WebhookEndpoint {
 
   subscriptions     WebhookSubscription[]
   deliveryAttempts  WebhookDeliveryAttempt[]
-  creator           User   @relation("WebhookEndpointCreator", fields: [createdBy], references: [id])
-  updater           User   @relation("WebhookEndpointUpdater", fields: [updatedBy], references: [id])
+  creator           User   @relation("WebhookEndpointCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updater           User   @relation("WebhookEndpointUpdater", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([isActive, deletedAt])
   @@index([createdBy])
@@ -741,8 +741,8 @@ model WebhookInboundChannel {
   deletedAt           DateTime? @map("deleted_at") @db.Timestamptz
 
   inboundLogs  WebhookInboundLog[]
-  creator      User @relation("InboundChannelCreator", fields: [createdBy], references: [id])
-  updater      User @relation("InboundChannelUpdater", fields: [updatedBy], references: [id])
+  creator      User @relation("InboundChannelCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updater      User @relation("InboundChannelUpdater", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([slug, deletedAt])
   @@map("tbl_webhook_inbound_channels")
@@ -789,8 +789,8 @@ model IntegrationConnector {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
 
-  creator  User @relation("IntegrationConnectorCreator", fields: [createdBy], references: [id])
-  updater  User @relation("IntegrationConnectorUpdater", fields: [updatedBy], references: [id])
+  creator  User @relation("IntegrationConnectorCreator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  updater  User @relation("IntegrationConnectorUpdater", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([connectorType, deletedAt])
   @@index([status])

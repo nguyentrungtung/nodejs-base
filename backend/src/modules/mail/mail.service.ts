@@ -9,8 +9,10 @@ class MailService {
   private transporter: Transporter | null = null;
   private policy = wrap(
     timeout(5_000, TimeoutStrategy.Cooperative),
-    retry(handleAll, { maxAttempts: 3, backoff: new ExponentialBackoff({ initialDelay: 1_000 }) }),
-    circuitBreaker(handleAll, new ConsecutiveBreaker(5), { halfOpenAfter: 60_000 })
+    wrap(
+      retry(handleAll, { maxAttempts: 3, backoff: new ExponentialBackoff({ initialDelay: 1_000 }) }),
+      circuitBreaker(handleAll, { halfOpenAfter: 60_000, breaker: new ConsecutiveBreaker(5) })
+    )
   );
 
   private getTransporter(): Transporter {

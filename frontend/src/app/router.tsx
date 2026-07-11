@@ -4,7 +4,8 @@ import { LoadingSpinner } from '@shared/ui/loading-spinner';
 import { AppShell } from '@widgets/AppShell';
 import { usePublicSettings } from '@entities/settings/settings.api';
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { useProgressStore } from '@shared/hooks/useProgressStore';
 
 const LoginPage = lazy(() => import('@pages/LoginPage').then(m => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import('@pages/RegisterPage').then(m => ({ default: m.RegisterPage })));
@@ -21,7 +22,6 @@ const SettingsEmailPage = lazy(() => import('@pages/SettingsEmailPage').then(m =
 const SettingsNotificationsPage = lazy(() => import('@pages/SettingsNotificationsPage').then(m => ({ default: m.SettingsNotificationsPage })));
 const SettingsStoragePage = lazy(() => import('@pages/SettingsStoragePage').then(m => ({ default: m.SettingsStoragePage })));
 const SettingsSocialAuthPage = lazy(() => import('@pages/SettingsSocialAuthPage').then(m => ({ default: m.SettingsSocialAuthPage })));
-const SettingsPage = lazy(() => import('@pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const AuditLogPage = lazy(() => import('@pages/AuditLogPage').then(m => ({ default: m.AuditLogPage })));
 const MediaLibraryPage = lazy(() => import('@pages/MediaLibraryPage').then(m => ({ default: m.MediaLibraryPage })));
 const NotFoundPage = lazy(() => import('@pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
@@ -36,6 +36,11 @@ const QueueDashboardPage = lazy(() => import('@pages/QueueDashboardPage').then(m
 const QueueDetailPage = lazy(() => import('@pages/QueueDetailPage').then(m => ({ default: m.QueueDetailPage })));
 const ScheduledJobsPage = lazy(() => import('@pages/ScheduledJobsPage').then(m => ({ default: m.ScheduledJobsPage })));
 const JobReportsPage = lazy(() => import('@pages/JobReportsPage').then(m => ({ default: m.JobReportsPage })));
+const WebhookDashboardPage = lazy(() => import('@pages/WebhookDashboardPage').then(m => ({ default: m.WebhookDashboardPage })));
+const WebhookDetailPage = lazy(() => import('@pages/WebhookDetailPage').then(m => ({ default: m.WebhookDetailPage })));
+const InboundChannelsPage = lazy(() => import('@pages/InboundChannelsPage').then(m => ({ default: m.InboundChannelsPage })));
+const IntegrationMarketplacePage = lazy(() => import('@pages/IntegrationMarketplacePage').then(m => ({ default: m.IntegrationMarketplacePage })));
+const ReportsPage = lazy(() => import('@pages/ReportsPage').then(m => ({ default: m.ReportsPage })));
 
 function ProtectedRoute() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -67,8 +72,33 @@ function MaintenanceGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function SuspenseProgress() {
+  const startLoading = useProgressStore((state) => state.startLoading);
+  const stopLoading = useProgressStore((state) => state.stopLoading);
+
+  useEffect(() => {
+    startLoading();
+    return () => {
+      stopLoading();
+    };
+  }, [startLoading, stopLoading]);
+
+  return null;
+}
+
 function PageWrapper({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<LoadingSpinner className="min-h-screen" />}>{children}</Suspense>;
+  return (
+    <Suspense
+      fallback={
+        <>
+          <SuspenseProgress />
+          <LoadingSpinner className="min-h-screen" />
+        </>
+      }
+    >
+      {children}
+    </Suspense>
+  );
 }
 
 export const router = createBrowserRouter([
@@ -116,6 +146,11 @@ export const router = createBrowserRouter([
           { path: '/admin/queues/:queueName', element: <PageWrapper><QueueDetailPage /></PageWrapper> },
           { path: '/admin/scheduled-jobs', element: <PageWrapper><ScheduledJobsPage /></PageWrapper> },
           { path: '/admin/reports', element: <PageWrapper><JobReportsPage /></PageWrapper> },
+          { path: '/reports', element: <PageWrapper><ReportsPage /></PageWrapper> },
+          { path: '/webhooks', element: <PageWrapper><WebhookDashboardPage /></PageWrapper> },
+          { path: '/webhooks/:id', element: <PageWrapper><WebhookDetailPage /></PageWrapper> },
+          { path: '/webhook-channels', element: <PageWrapper><InboundChannelsPage /></PageWrapper> },
+          { path: '/integrations', element: <PageWrapper><IntegrationMarketplacePage /></PageWrapper> },
         ],
       },
     ],

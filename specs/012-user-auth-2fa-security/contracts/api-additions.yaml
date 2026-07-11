@@ -1,0 +1,569 @@
+openapi: 3.1.0
+info:
+  title: User Auth & 2FA Security — API Additions
+  description: |
+    New and modified endpoints for spec 012-user-auth-2fa-security.
+    Existing endpoints (register, login, OAuth, profile, RBAC) are documented
+    in specs/001-nodejs-modular-base/contracts/openapi.yaml.
+  version: 1.0.0
+
+tags:
+  - name: Auth2FA
+    description: Two-factor authentication endpoints
+  - name: UserSecurity
+    description: User self-service security settings
+  - name: AdminSecurity
+    description: Admin security policy management
+
+paths:
+
+  # ─────────────────────────────────────────────────
+  # MODIFIED: POST /api/v1/auth/login
+  # Now can return mfaRequired response
+  # ─────────────────────────────────────────────────
+  /api/v1/auth/login:
+    post:
+      tags: [Auth2FA]
+      summary: Login (extended — may return 2FA challenge)
+      description: |
+        Authenticates user with email + password.
+        - If 2FA is NOT enabled: returns full token pair (existing behavior).
+        - If 2FA IS enabled: returns `{ mfaRequired: true, challengeToken }`.
+        - If system requires 2FA and user has no 2FA enrolled: returns `{ requires2faSetup: true, setupToken }`.
+        Account lockout is checked before credential verification.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful — full token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPairResponse'
+        '200-mfa':
+          description: 2FA challenge required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaChallengeResponse'
+        '200-setup':
+          description: 2FA setup required (enforcement active, user not enrolled)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaSetupRequiredResponse'
+        '401':
+          description: Invalid credentials or account suspended/banned
+        '423':
+          description: Account locked — includes `lockedUntil` timestamp
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountLockedError'
+
+  # ─────────────────────────────────────────────────
+  # NEW: POST /api/v1/auth/2fa/verify
+  # ─────────────────────────────────────────────────
+  /api/v1/auth/2fa/verify:
+    post:
+      tags: [Auth2FA]
+      summary: Verify TOTP code after password login
+      description: |
+        Accepts a challengeToken (from POST /auth/login) and a 6-digit TOTP code
+        or a 10-char backup code. Returns full token pair on success.
+        After 5 failed attempts, the challenge token is invalidated.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeToken, totpCode]
+              properties:
+                challengeToken:
+                  type: string
+                  description: Short-lived token received from POST /auth/login
+                totpCode:
+                  type: string
+                  description: 6-digit TOTP code from authenticator app, or 10-char backup code (XXXXX-XXXXX)
+                  example: "123456"
+      responses:
+        '200':
+          description: 2FA verified — full token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPairResponse'
+        '401':
+          description: Invalid or expired challenge token, or incorrect TOTP/backup code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/InvalidChallengeError'
+                  - $ref: '#/components/schemas/InvalidTotpError'
+        '429':
+          description: Challenge token exhausted (5 attempts used) — must restart login
+
+  # ─────────────────────────────────────────────────
+  # NEW: POST /api/v1/users/me/2fa/setup
+  # ─────────────────────────────────────────────────
+  /api/v1/users/me/2fa/setup:
+    post:
+      tags: [UserSecurity]
+      summary: Initiate 2FA setup — returns TOTP secret and QR code
+      description: |
+        Generates a new TOTP secret for the authenticated user (stored encrypted, not yet enabled).
+        Returns a base64 QR code image and the raw text secret for manual entry.
+        If a pending (unenabled) setup already exists, it is overwritten.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 2FA setup initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpSetupResponse'
+        '409':
+          description: 2FA is already enabled for this user
+
+  # ─────────────────────────────────────────────────
+  # NEW: POST /api/v1/users/me/2fa/confirm
+  # ─────────────────────────────────────────────────
+  /api/v1/users/me/2fa/confirm:
+    post:
+      tags: [UserSecurity]
+      summary: Confirm 2FA setup with first TOTP code
+      description: |
+        Validates the user's TOTP code against the pending secret.
+        On success: marks 2FA as enabled, generates 10 backup codes (returned once), logs audit event.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [totpCode]
+              properties:
+                totpCode:
+                  type: string
+                  pattern: '^\d{6}$'
+                  description: 6-digit TOTP code from authenticator app
+      responses:
+        '200':
+          description: 2FA enabled — backup codes shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpConfirmResponse'
+        '400':
+          description: No pending 2FA setup found (call /setup first)
+        '422':
+          description: TOTP code incorrect
+
+  # ─────────────────────────────────────────────────
+  # NEW: DELETE /api/v1/users/me/2fa
+  # ─────────────────────────────────────────────────
+  /api/v1/users/me/2fa:
+    delete:
+      tags: [UserSecurity]
+      summary: Disable 2FA (self-service, requires current TOTP)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [totpCode]
+              properties:
+                totpCode:
+                  type: string
+                  description: Current valid TOTP code or backup code
+      responses:
+        '204':
+          description: 2FA disabled, secret and backup codes deleted
+        '404':
+          description: 2FA not enabled for this user
+        '422':
+          description: TOTP code incorrect
+
+  # ─────────────────────────────────────────────────
+  # NEW: GET /api/v1/users/me/2fa/status
+  # ─────────────────────────────────────────────────
+  /api/v1/users/me/2fa/status:
+    get:
+      tags: [UserSecurity]
+      summary: Get 2FA status for current user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 2FA status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  enabledAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+                  backupCodesRemaining:
+                    type: integer
+                    description: Number of unused backup codes
+
+  # ─────────────────────────────────────────────────
+  # NEW: POST /api/v1/users/me/2fa/backup-codes/regenerate
+  # ─────────────────────────────────────────────────
+  /api/v1/users/me/2fa/backup-codes/regenerate:
+    post:
+      tags: [UserSecurity]
+      summary: Regenerate backup codes (requires current TOTP)
+      description: |
+        Invalidates all existing backup codes and generates 10 new ones.
+        New codes are returned once and not stored in plain text.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [totpCode]
+              properties:
+                totpCode:
+                  type: string
+                  description: Current valid 6-digit TOTP code (backup codes cannot be used here)
+      responses:
+        '200':
+          description: New backup codes generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  backupCodes:
+                    type: array
+                    items:
+                      type: string
+                    example: ["ABCDE-12345", "FGHIJ-67890"]
+        '404':
+          description: 2FA not enabled — cannot regenerate backup codes
+        '422':
+          description: TOTP code incorrect
+
+  # ─────────────────────────────────────────────────
+  # NEW: DELETE /api/v1/users/{id}/2fa (admin)
+  # ─────────────────────────────────────────────────
+  /api/v1/users/{id}/2fa:
+    delete:
+      tags: [AdminSecurity]
+      summary: Admin force-disable 2FA for a user
+      description: |
+        Emergency admin action for account recovery when user has lost both
+        authenticator app and backup codes. Audit logged.
+        Requires permission: user.update.all
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: 2FA disabled for user
+        '404':
+          description: User not found or 2FA not enabled
+
+  # ─────────────────────────────────────────────────
+  # NEW: POST /api/v1/users/{id}/unlock (admin)
+  # ─────────────────────────────────────────────────
+  /api/v1/users/{id}/unlock:
+    post:
+      tags: [AdminSecurity]
+      summary: Admin unlock a locked account
+      description: |
+        Clears the lockedUntil timestamp. Audit logged.
+        Requires permission: user.update.all
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Account unlocked
+        '404':
+          description: User not found
+
+  # ─────────────────────────────────────────────────
+  # NEW: GET /api/v1/settings/security (admin)
+  # ─────────────────────────────────────────────────
+  /api/v1/settings/security:
+    get:
+      tags: [AdminSecurity]
+      summary: Get all security policy settings
+      description: Requires permission: settings.view
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Security settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecuritySettings'
+
+  # ─────────────────────────────────────────────────
+  # NEW: PATCH /api/v1/settings/security (admin)
+  # ─────────────────────────────────────────────────
+    patch:
+      tags: [AdminSecurity]
+      summary: Update security policy settings
+      description: Partial update — only provided keys are changed. Requires permission: settings.edit
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecuritySettingsUpdate'
+      responses:
+        '200':
+          description: Updated security settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecuritySettings'
+        '422':
+          description: Validation error (e.g., threshold out of range)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+
+    TokenPairResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          description: Access token TTL in seconds
+        permissions:
+          type: array
+          items:
+            type: string
+        user:
+          $ref: '#/components/schemas/UserSummary'
+
+    MfaChallengeResponse:
+      type: object
+      properties:
+        mfaRequired:
+          type: boolean
+          example: true
+        challengeToken:
+          type: string
+          description: Short-lived token (5 min) to be passed to POST /auth/2fa/verify
+
+    MfaSetupRequiredResponse:
+      type: object
+      properties:
+        requires2faSetup:
+          type: boolean
+          example: true
+        setupToken:
+          type: string
+          description: Short-lived token allowing access only to 2FA setup endpoints
+
+    AccountLockedError:
+      type: object
+      properties:
+        error:
+          type: string
+          example: ACCOUNT_LOCKED
+        message:
+          type: string
+          example: Account is temporarily locked. Try again after the indicated time.
+        lockedUntil:
+          type: string
+          format: date-time
+
+    InvalidChallengeError:
+      type: object
+      properties:
+        error:
+          type: string
+          example: CHALLENGE_INVALID
+        message:
+          type: string
+
+    InvalidTotpError:
+      type: object
+      properties:
+        error:
+          type: string
+          example: TOTP_INVALID
+        attemptsRemaining:
+          type: integer
+          example: 4
+
+    TotpSetupResponse:
+      type: object
+      properties:
+        qrCodeDataUrl:
+          type: string
+          description: base64 PNG data URL of the QR code to scan
+          example: "data:image/png;base64,..."
+        manualEntryCode:
+          type: string
+          description: Plain base32 secret for manual entry in authenticator app
+          example: "JBSWY3DPEHPK3PXP"
+        issuer:
+          type: string
+          example: "MyApp"
+
+    TotpConfirmResponse:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          example: true
+        enabledAt:
+          type: string
+          format: date-time
+        backupCodes:
+          type: array
+          items:
+            type: string
+          description: Shown ONCE — store these safely
+          example: ["ABCDE-12345", "FGHIJ-67890"]
+
+    SecuritySettings:
+      type: object
+      properties:
+        require2fa:
+          type: boolean
+        lockoutEnabled:
+          type: boolean
+        lockoutThreshold:
+          type: integer
+          minimum: 3
+          maximum: 20
+        lockoutDurationMin:
+          type: integer
+          minimum: 5
+          maximum: 1440
+        passwordMinLength:
+          type: integer
+          minimum: 6
+          maximum: 128
+        passwordRequireUpper:
+          type: boolean
+        passwordRequireNumber:
+          type: boolean
+        passwordRequireSpecial:
+          type: boolean
+        maxSessionsPerUser:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    SecuritySettingsUpdate:
+      type: object
+      description: All fields optional — partial update
+      properties:
+        require2fa:
+          type: boolean
+        lockoutEnabled:
+          type: boolean
+        lockoutThreshold:
+          type: integer
+          minimum: 3
+          maximum: 20
+        lockoutDurationMin:
+          type: integer
+          minimum: 5
+          maximum: 1440
+        passwordMinLength:
+          type: integer
+          minimum: 6
+          maximum: 128
+        passwordRequireUpper:
+          type: boolean
+        passwordRequireNumber:
+          type: boolean
+        passwordRequireSpecial:
+          type: boolean
+        maxSessionsPerUser:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [active, suspended, banned]
+        emailVerified:
+          type: boolean
+        locale:
+          type: string
+        timezone:
+          type: string
+        avatarFileId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time

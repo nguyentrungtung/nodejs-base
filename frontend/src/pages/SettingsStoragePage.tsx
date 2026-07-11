@@ -7,7 +7,7 @@ export function SettingsStoragePage() {
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
-      <PageHeader title={t('ui.settings.title')} description={t('ui.settings.description')} />
+      <PageHeader title={t('ui.settings.systemSettingsTitle')} description={t('ui.settings.systemSettingsDesc')} />
       <SettingsSubNav />
       <StorageConfigForm />
     </div>

@@ -6,6 +6,7 @@ import { QUEUES } from '@common/queue/queue-registry';
 import { logger } from '@common/logger/logger';
 import { schedulerRegistry } from './scheduler-registry';
 import { processEventNotifications } from '../modules/event-calendar/event-calendar.jobs';
+import './register-handlers';
 
 const openQueues: import('bullmq').Queue[] = [];
 
@@ -28,6 +29,10 @@ export async function registerAllSchedulers(): Promise<void> {
     if (job.name === 'maintenance.cleanup-expired') {
       const { runMaintenanceCleanup } = await import('./handlers/maintenance.handler');
       await runMaintenanceCleanup();
+    }
+    if (job.name === 'maintenance.alert-dlq') {
+      const { checkDlqAlert } = await import('./handlers/dlq-alert.handler');
+      await checkDlqAlert();
     }
     if (job.name === 'webhook.cleanup-deliveries') {
       const { cleanupWebhookDeliveries } = await import('./handlers/webhook-cleanup.handler');
@@ -55,6 +60,17 @@ export async function registerAllSchedulers(): Promise<void> {
     if (job.name === 'integration.deliver') {
       const { integrationDeliverHandler } = await import('../modules/webhook/webhook.jobs');
       await integrationDeliverHandler(job.data);
+    }
+  });
+
+  createWorker(QUEUES.NOTIFICATION, async (job) => {
+    if (job.name === 'notification.broadcast') {
+      const { processBroadcastJob } = await import('../modules/notification/broadcast.handler');
+      await processBroadcastJob(job.data as { broadcastId: string });
+    }
+    if (job.name === 'notification.cleanup') {
+      const { processNotificationCleanup } = await import('../modules/notification/cleanup.handler');
+      await processNotificationCleanup();
     }
   });
 

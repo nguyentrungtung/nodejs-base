@@ -32,4 +32,20 @@ export function registerNotificationListeners(): void {
       logger.error({ err, event: 'role.assigned' }, 'Failed to send role assignment notification');
     }
   });
+
+  // event.notification.due payload: new event reminder created for a user
+  eventBus.on('event.notification.due', async (payload) => {
+    try {
+      const when = payload.triggerType === 'day_of' ? 'today' : 'coming up';
+      await dispatch({
+        userId: payload.userId,
+        type: 'event.reminder',
+        title: `Event reminder: ${payload.eventTitle}`,
+        body: `Your event "${payload.eventTitle}" is ${when} on ${payload.eventDate}.`,
+        channels: ['inapp'],
+      });
+    } catch (err) {
+      logger.error({ err, event: 'event.notification.due' }, 'Failed to send event reminder notification');
+    }
+  });
 }

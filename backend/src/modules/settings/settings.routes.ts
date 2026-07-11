@@ -69,6 +69,41 @@ settingsRouter.post(
 settingsRouter.get('/', authMiddleware, requirePermission('settings.view'), settingsController.listSettings);
 
 /**
+ * @openapi
+ * /api/v1/settings/security:
+ *   get:
+ *     tags: [Settings]
+ *     summary: Get all security settings (admin)
+ *     security:
+ *       - bearerAuth: []
+ */
+settingsRouter.get('/security', authMiddleware, requirePermission('settings.view'), settingsController.getSecuritySettings);
+
+/**
+ * @openapi
+ * /api/v1/settings/security:
+ *   patch:
+ *     tags: [Settings]
+ *     summary: Batch-update security settings (admin)
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             additionalProperties: true
+ *             description: Map of security setting keys to new values
+ */
+settingsRouter.patch(
+  '/security',
+  authMiddleware,
+  requirePermission('settings.manage'),
+  settingsController.updateSecuritySettings
+);
+
+/**
  * @swagger
  * /api/v1/settings/{key}:
  *   patch:

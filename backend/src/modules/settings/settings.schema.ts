@@ -35,3 +35,17 @@ export const testStorageConnectionSchema = z.object({
 });
 
 export type TestStorageConnectionDto = z.infer<typeof testStorageConnectionSchema>;
+
+export const securitySettingsUpdateSchema = z.object({
+  'security.require_2fa': z.boolean().optional(),
+  'security.lockout_enabled': z.boolean().optional(),
+  'security.lockout_threshold': z.number().int().min(3).max(20).optional(),
+  'security.lockout_duration_min': z.number().int().min(5).max(1440).optional(),
+  'security.password_min_length': z.number().int().min(6).max(128).optional(),
+  'security.password_require_upper': z.boolean().optional(),
+  'security.password_require_number': z.boolean().optional(),
+  'security.password_require_special': z.boolean().optional(),
+  'security.max_sessions_per_user': z.number().int().min(1).max(100).optional(),
+});
+
+export type SecuritySettingsUpdateDto = z.infer<typeof securitySettingsUpdateSchema>;

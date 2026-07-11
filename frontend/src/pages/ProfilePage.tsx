@@ -14,6 +14,7 @@ import { Input } from '@shared/ui/input';
 import { PageHeader } from '@shared/ui/page-header';
 import { DataTable } from '@shared/ui/data-table';
 import { ChangePasswordForm } from '@features/user-profile/ChangePasswordForm';
+import { TwoFactorSection } from '@features/user/SecuritySettings/TwoFactorSection';
 
 const updateProfileSchema = z.object({
   firstName: z.string().min(1).optional(),
@@ -140,6 +141,8 @@ export function ProfilePage() {
           )}
         </div>
       )}
+
+      <TwoFactorSection />
 
       <div className="border rounded-lg p-6 space-y-4">
         <div className="flex items-center gap-2">

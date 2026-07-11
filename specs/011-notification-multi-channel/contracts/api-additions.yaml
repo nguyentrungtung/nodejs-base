@@ -1,0 +1,389 @@
+openapi: 3.1.0
+info:
+  title: Multi-Channel Notification API Additions
+  version: "1.0"
+  description: >
+    New and modified endpoints for spec 011: multi-channel notification enhancements.
+    All endpoints require Authorization: Bearer {accessToken} unless noted.
+
+tags:
+  - name: NotificationPreferences
+    description: User notification preference management
+  - name: DeviceTokens
+    description: FCM device token registration for push notifications
+  - name: Broadcast
+    description: Admin broadcast notification management
+
+paths:
+
+  # ── Notification Preferences ────────────────────────────────────────────────
+
+  /api/v1/notifications/preferences:
+    get:
+      summary: Get current user's notification preferences
+      tags: [NotificationPreferences]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of user notification preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NotificationPreference"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    put:
+      summary: Upsert notification preferences (bulk)
+      tags: [NotificationPreferences]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [preferences]
+              properties:
+                preferences:
+                  type: array
+                  items:
+                    type: object
+                    required: [channel, type, enabled]
+                    properties:
+                      channel:
+                        type: string
+                        enum: [inapp, email, push, sms]
+                      type:
+                        type: string
+                        description: Notification type string e.g. "role.assigned"
+                      enabled:
+                        type: boolean
+              example:
+                preferences:
+                  - channel: email
+                    type: role.assigned
+                    enabled: false
+                  - channel: push
+                    type: event.reminder
+                    enabled: true
+      responses:
+        "200":
+          description: Preferences saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NotificationPreference"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ── Device Tokens ────────────────────────────────────────────────────────────
+
+  /api/v1/device-tokens:
+    get:
+      summary: List current user's registered device tokens
+      tags: [DeviceTokens]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of device tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DeviceToken"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    post:
+      summary: Register (upsert) a device token for push notifications
+      tags: [DeviceTokens]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token:
+                  type: string
+                  description: FCM registration token
+                  example: "fGXt3jH..."
+                platform:
+                  type: string
+                  enum: [web, ios, android]
+                deviceId:
+                  type: string
+                  description: Optional client-assigned device identifier
+      responses:
+        "200":
+          description: Token registered or updated (upsert)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/DeviceToken"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/device-tokens/{token}:
+    delete:
+      summary: Deregister a device token
+      tags: [DeviceTokens]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+          description: FCM registration token to remove
+      responses:
+        "204":
+          description: Token removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ── Broadcast ────────────────────────────────────────────────────────────────
+
+  /api/v1/notifications/broadcast:
+    post:
+      summary: Create a broadcast notification (admin)
+      tags: [Broadcast]
+      security:
+        - bearerAuth: []
+      description: >
+        Requires permission `notification.manage`. Queues a background job that
+        dispatches individual notifications to all targeted users. Returns immediately
+        with a broadcast ID for status tracking.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body, channels, targetScope]
+              properties:
+                title:
+                  type: string
+                  example: "Scheduled maintenance"
+                body:
+                  type: string
+                  example: "The system will be down for maintenance on Sunday 2am–4am UTC."
+                channels:
+                  type: array
+                  items:
+                    type: string
+                    enum: [inapp, email, push, sms]
+                  example: [inapp, email]
+                targetScope:
+                  type: string
+                  enum: [all, role]
+                  description: "`all` = all active users; `role` = users with targetRoleId"
+                targetRoleId:
+                  type: string
+                  format: uuid
+                  description: Required when targetScope = role
+                type:
+                  type: string
+                  default: "broadcast.announcement"
+                  description: Notification type string used for preference filtering
+      responses:
+        "201":
+          description: Broadcast job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/BroadcastStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/notifications/broadcast/{id}:
+    get:
+      summary: Get broadcast job status (admin)
+      tags: [Broadcast]
+      security:
+        - bearerAuth: []
+      description: Requires permission `notification.manage`.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Broadcast status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/BroadcastStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    NotificationPreference:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [inapp, email, push, sms]
+        type:
+          type: string
+        enabled:
+          type: boolean
+
+    DeviceToken:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        token:
+          type: string
+        platform:
+          type: string
+          enum: [web, ios, android]
+        deviceId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    BroadcastStatus:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Broadcast ID — use as job reference
+        status:
+          type: string
+          enum: [pending, running, done, failed]
+        title:
+          type: string
+        body:
+          type: string
+        channels:
+          type: array
+          items:
+            type: string
+        targetScope:
+          type: string
+          enum: [all, role]
+        targetRoleId:
+          type: string
+          format: uuid
+          nullable: true
+        recipientCount:
+          type: integer
+          nullable: true
+        sentCount:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+  responses:
+    BadRequest:
+      description: Invalid request body or parameters
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+    Unauthorized:
+      description: Missing or invalid access token
+    Forbidden:
+      description: Valid token but insufficient permissions
+    NotFound:
+      description: Resource not found

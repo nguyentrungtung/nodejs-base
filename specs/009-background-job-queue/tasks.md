@@ -1,190 +1,240 @@
 # Tasks: Background Job Queue Manager
 
-**Input**: Design documents from `specs/009-background-job-queue/`
+**Feature**: `009-background-job-queue` | **Generated**: 2026-07-05 (v2)
 
-**Prerequisites**: plan.md ✅ | spec.md ✅ | research.md ✅ | data-model.md ✅ | contracts/api-additions.yaml ✅ | quickstart.md ✅
+**Input**: spec.md (7 user stories, 43 FRs), plan.md (6 phases), data-model.md (3 tables), contracts/api-additions.yaml (v2), research.md (R01–R13)
 
-**Tests**: Included in Polish phase (not TDD-driven — existing project convention).
+**Prerequisites**: plan.md ✅ spec.md ✅ data-model.md ✅ contracts/ ✅ research.md ✅
 
-**Organization**: Tasks grouped by user story to enable independent implementation and testing.
+**Tests**: Unit + integration tests included per constitution P17 (TDD: write failing test → code → green → refactor)
+
+**Organization**: Tasks grouped by user story for independent implementation and testing. Foundational phase MUST complete first — it blocks ALL user stories.
 
 ## Format: `[ID] [P?] [Story] Description`
 
-- **[P]**: Can run in parallel (different files, no shared dependencies)
-- **[Story]**: Which user story this task belongs to (US1–US5)
-- Exact file paths included in every task description
+- **[P]**: Can run in parallel (different files, no dependencies within the phase)
+- **[Story]**: User story this task belongs to (US1–US7)
+- Paths use `backend/src/` and `frontend/src/` (monorepo layout from plan.md)
 
 ---
 
-## Phase 1: Setup (Project Initialization & Scaffolding)
+## Phase 1: Setup
 
-**Purpose**: Install new dependencies, scaffold boilerplate, create DB migration — unblocks all subsequent phases.
+**Purpose**: Install dependencies, scaffold module shell, establish path conventions.
 
-- [X] T001 Install `@bull-board/express` and `@bull-board/bullmq` in `backend/package.json` via `cd backend && npm install @bull-board/express @bull-board/bullmq`
-- [X] T002 Scaffold the new queue admin module via `cd backend && bash ../scripts/scaffold/module.sh queue` — generates stubs at `backend/src/modules/queue/`
-- [X] T003 Add `ScheduledJob` and `JobReport` Prisma models to `backend/prisma/schema.prisma` (see data-model.md for full field definitions including `tbl_scheduled_jobs` and `tbl_job_reports` with all columns, indexes, and `@@map` decorators)
-- [X] T004 Run migration `cd backend && npx prisma migrate dev --name add_queue_tables` to create `tbl_scheduled_jobs` and `tbl_job_reports` in the database
-- [X] T005 Create seeder stub `backend/prisma/seeds/09_queue.ts` with `export async function seedQueue(prisma: PrismaClient)` signature and register it in `backend/prisma/seed.ts` as `await seedQueue(prisma)`
-- [X] T006 [P] Install `cronstrue` in `frontend/package.json` via `cd frontend && npm install cronstrue` for human-readable cron descriptions in the admin UI
-
-**Checkpoint**: Scaffold complete, migration applied, seed file registered. Run `cd backend && npm run build` — must compile with zero errors before proceeding.
+- [ ] T001 Install `cron-parser` backend dependency: `cd backend && npm install cron-parser`
+- [ ] T002 [P] Install `cronstrue` frontend dependency: `cd frontend && npm install cronstrue`
+- [ ] T003 Scaffold `queue` admin module: `cd backend && bash ../scripts/scaffold/module.sh queue` — produces controller, service, repository, routes, schema, types, index stubs in `backend/src/modules/queue/`
+- [X] T004 [P] Create `backend/src/common/queue/handler-registry.ts` — empty `HANDLER_REGISTRY` Map, export `registerHandler`, `getHandler`, `isValidHandlerKey`, `getRegisteredHandlerKeys` (see plan.md Phase 2.1)
+- [X] T005 [P] Create `backend/src/common/queue/queue-registry.ts` — export `QUEUES` const, `QueueName` type, `QUEUE_DEFAULT_CONFIGS` with `removeOnFail: 500` for all queues (FR-031)
+- [X] T006 [P] Create `backend/src/jobs/register-handlers.ts` — export empty `registerAllHandlers()` function (populated in later phases as handlers are built)
+- [X] T007 [P] Create `frontend/src/entities/queue/types.ts` — `QueueStats`, `JobInfo`, `ScheduledJobRecord` (with `maxAttempts`, `isSystem`), `JobExecutionLog` TypeScript interfaces (data-model.md §1,2)
 
 ---
 
-## Phase 2: Foundational (Enhanced Queue Infrastructure — Design Pattern Core)
+## Phase 2: Foundational (Blocking Prerequisites)
 
-**Purpose**: Enhance the `JobDispatcher` interface, adapters, and worker factory with full retry/timeout/error-handling config. This is the core design pattern that all other phases depend on.
+**Purpose**: Core infrastructure that MUST be complete before ANY user story. Module barrel additions fix C1/C2/C3 violations; JobDispatcher + migration provide data layer for all stories.
 
-**⚠️ CRITICAL**: No user story implementation can begin until this phase is complete.
+**⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [X] T007 Enhance `backend/src/common/queue/dispatcher.ts` — add `BackoffConfig`, `QueueStats`, `JobInfo`, `ScheduleInfo` interfaces; extend `EnqueueOptions` with `timeout?: number`, `backoff?: BackoffConfig`, `removeOnComplete?: number | boolean`, `removeOnFail?: number | boolean`; add 8 new methods to `JobDispatcher` interface: `upsertSchedule`, `removeSchedule`, `getQueueStats`, `listAllQueues`, `listJobs`, `getJob`, `retryJob`, `removeJob`, `drainQueue`, `listSchedules`
-- [X] T008 Create `backend/src/common/queue/queue-registry.ts` — define `QUEUES` const object (`MAIL`, `NOTIFICATION`, `LOW`, `EVENT_CALENDAR`, `LIFECYCLE`), `QueueName` type, `QueueDefaultConfig` interface, and `QUEUE_DEFAULT_CONFIGS` map with per-queue `attempts`, `timeout`, `backoff`, `removeOnComplete`, `removeOnFail`, `concurrency` values per plan.md Phase 1.2
-- [X] T009 Enhance `backend/src/common/queue/adapters/bullmq.adapter.ts` — implement all 10 new `JobDispatcher` methods using BullMQ v5 APIs: `upsertSchedule` → `queue.upsertJobScheduler()`, `removeSchedule` → `queue.removeJobScheduler()`, `getQueueStats` → `queue.getJobCounts()` + `queue.isPaused()`, `listAllQueues` → return internal queues Map keys, `listJobs` → `queue.getJobs()`, `getJob` → `queue.getJob()` mapped to `JobInfo`, `retryJob` → `job.retry()`, `removeJob` → `job.remove()`, `drainQueue` → `queue.drain()`, `listSchedules` → `queue.getJobSchedulers()`; apply per-queue defaults from `QUEUE_DEFAULT_CONFIGS` when creating Queue instances; wrap all BullMQ calls with try/catch + structured logging
-- [X] T010 Enhance `backend/src/common/queue/adapters/memory.adapter.ts` — implement all 10 new `JobDispatcher` methods with in-memory stubs: track job state in `Map<string, JobInfo>`, implement `getQueueStats` by counting job states, `listJobs` by filtering/paginating the in-memory store, `retryJob` by changing state, `removeJob` by deleting from store, `upsertSchedule`/`removeSchedule` by storing in a separate Map (no actual scheduling), `drainQueue` by clearing the queue's jobs
-- [X] T011 Enhance `backend/src/common/queue/worker.ts` — import `QueueName` and `QUEUE_DEFAULT_CONFIGS` from `queue-registry`; update `createWorker(queueName: QueueName, processor)` to read `timeout` and `concurrency` from `QUEUE_DEFAULT_CONFIGS[queueName]` and pass `lockDuration: timeout * 2`, `lockRenewTime: timeout / 2` to the BullMQ `Worker` constructor options
-- [X] T012 Update `backend/src/common/queue/index.ts` — re-export `QUEUES`, `QueueName`, `QUEUE_DEFAULT_CONFIGS` from `queue-registry`; re-export all new types (`QueueStats`, `JobInfo`, `ScheduleInfo`, `BackoffConfig`) from `dispatcher`
+### 2A — Module Barrel Export Additions (C1/C2/C3 Fixes)
 
-**Checkpoint**: Run `cd backend && npm run build` — zero TypeScript errors. Run `cd backend && npm test -- --testPathPattern=memory` — memory adapter tests pass.
+- [X] T008 Add `deleteExpiredAndRevokedRefreshTokens(before: Date)` method to `backend/src/modules/auth/auth.repository.ts` (prisma.refreshToken.deleteMany where expiresAt < before OR revokedAt != null)
+- [X] T009 Add `revokeExpiredTokens()` to `backend/src/modules/auth/index.ts` calling repository method (plan.md Phase 1.1)
+- [X] T010 Export `revokeExpiredTokens` from `backend/src/modules/auth/index.ts`
+- [X] T011 [P] Add `updateStatus(userId: string, status: string)` to `backend/src/modules/user/user.repository.ts` (already existed)
+- [X] T012 [P] Add `deactivateUser(userId)` and `reactivateUser(userId)` to `backend/src/modules/user/index.ts` (plan.md Phase 1.2)
+- [X] T013 [P] Export `deactivateUser`, `reactivateUser` from `backend/src/modules/user/index.ts`
+- [X] T014 [P] Add `countEventsInRange(from: Date, to: Date): Promise<number>` to `backend/src/modules/event-calendar/event-calendar.repository.ts`
+- [X] T015 [P] Add `getUpcomingEventsCount(daysAhead: number): Promise<number>` to `backend/src/modules/event-calendar/index.ts` (plan.md Phase 1.3)
+- [X] T016 [P] Export `getUpcomingEventsCount` from `backend/src/modules/event-calendar/index.ts`
+
+### 2B — Enhanced JobDispatcher & Queue Infrastructure
+
+- [ ] T017 Extend `JobDispatcher` interface in `backend/src/common/queue/dispatcher.ts` — add full interface: `EnqueueOptions` (with `attempts` override), `getQueueStats`, `listAllQueues`, `listJobs`, `getJob`, `retryJob`, `removeJob`, `drainQueue`, `upsertSchedule`, `removeSchedule`, `listSchedules` (plan.md Phase 2.2)
+- [ ] T018 Implement all `JobDispatcher` methods in `backend/src/common/queue/adapters/bullmq.adapter.ts` — `getQueueStats` reads BullMQ counts, `listJobs` uses BullMQ job states, `upsertSchedule` uses BullMQ `upsertJobScheduler`, `removeOnFail: 500` in all queue configs (plan.md Phase 2.4)
+- [ ] T019 [P] Implement all stub methods in `backend/src/common/queue/adapters/memory.adapter.ts` — in-memory Maps for job storage, returns empty arrays for list/stats (plan.md Phase 2.5)
+- [ ] T020 Update `backend/src/common/queue/worker.ts` — replace handler if/else chain with `getHandler(job.name)` routing from HANDLER_REGISTRY; log WARN if handler not found and skip (plan.md Phase 2.6)
+- [X] T021 Update `backend/src/common/queue/index.ts` barrel — re-export all types, `registerHandler`, `getRegisteredHandlerKeys`, `isValidHandlerKey`, `QUEUES`, `QUEUE_DEFAULT_CONFIGS`
+- [ ] T022 Update `backend/src/server.ts` — call `registerAllHandlers()` before any `createWorker()` calls (plan.md Phase 2.7)
+
+### 2C — Database Migration & SchedulerRegistry & Seeder
+
+- [X] T023 Update `backend/prisma/schema.prisma` — add `maxAttempts Int @default(3) @map("max_attempts")` and `isSystem Boolean @default(false) @map("is_system")` to `ScheduledJob` model; add `executionLogs JobExecutionLog[]` relation; add new `JobExecutionLog` model with `tbl_job_execution_logs` table (FK scheduledJobId CASCADE, indexes on (scheduledJobId, startedAt DESC) and (startedAt)); add `JobReport` model with `tbl_job_reports` table — exact schema from data-model.md §1,2,3
+- [X] T024 Run Prisma migration: created `backend/prisma/migrations/20260706000000_add_queue_tables_v2/migration.sql` + applied via `prisma migrate deploy`
+- [X] T025 Update `backend/src/jobs/scheduler-registry.ts` — `SchedulerRegistry` class: `loadFromDatabase()`, `addSchedule()`, `removeSchedule()`, `updateSchedule()`, `triggerNow()`, `recordRun()` (writes `JobExecutionLog` row AND updates `ScheduledJob.last_run_*` cache), `pruneExecutionLogs()` (plan.md Phase 3.2)
+- [X] T026 Update `backend/prisma/seeds/09_queue.ts` — upsert 5 system scheduled jobs (`isSystem: true`), upsert permissions (`queue.read`, `queue.manage`, `queue.board`), upsert 9 queue settings rows (plan.md Phase 3.4)
+- [ ] T027 Register seeder `09_queue.ts` in `backend/prisma/seed.ts` (or equivalent seeder index) so `npx prisma db seed` runs it
+
+**Checkpoint**: Foundation ready — migration run, barrel exports added, HANDLER_REGISTRY available, SchedulerRegistry built. All user story phases can now begin.
 
 ---
 
 ## Phase 3: User Story 1 — Queue Admin Dashboard (Priority: P1) 🎯 MVP
 
-**Goal**: Admins can view all queue stats in real-time, inspect individual jobs (payload, error, stack trace), retry failed jobs, and remove jobs — all via a React admin page and protected REST API.
+**Goal**: Admin can view all queues with real-time stats, inspect jobs (payloads + sanitized stack traces), retry/remove failed jobs, drain queues. Secured by `queue.read`/`queue.manage` RBAC.
 
-**Independent Test**: Navigate to `/admin/queues`, verify all 5 queue cards appear, click a queue, see job list, retry a failed job. See quickstart.md Scenario A.
+**Independent Test**: Navigate to `/admin/queues`, verify 5 queue cards appear, click a failed job, read sanitized error trace (≤10 lines, no absolute paths), click Retry — all without US2/US3/US4 features (quickstart.md Scenario A).
 
-### Backend API for US1
+### Backend: Queue Stats + Jobs API
 
-- [X] T013 [US1] Implement `backend/src/modules/queue/queue.types.ts` — define domain types: `QueueOverview` (extends `QueueStats`), `JobDetail` (extends `JobInfo` with `queueName`), `ListJobsQuery` DTO, re-export `QueueStats` and `JobInfo` from `@common/queue` for module consumers
-- [X] T014 [P] [US1] Implement `backend/src/modules/queue/queue.schema.ts` — define Zod schemas: `listJobsQuerySchema` (state enum, page, size with coerce), `retryJobParamsSchema` (queueName, jobId path params); export inferred TypeScript types
-- [X] T015 [US1] Implement `backend/src/modules/queue/queue.service.ts` — implement methods: `getOverview()` (calls `jobDispatcher.listAllQueues()` then parallel `getQueueStats()` for each), `getQueueStats(queueName)`, `listJobs(queueName, state, page, size)` with offset calculation, `getJob(queueName, jobId)`, `retryJob(queueName, jobId)` (validates job is in failed state first), `removeJob(queueName, jobId)`, `drainQueue(queueName)`; inject `jobDispatcher` from `@common/queue`
-- [X] T016 [US1] Implement `backend/src/modules/queue/queue.controller.ts` — implement HTTP handlers: `getOverview`, `getQueueStats`, `listJobs` (parse + validate query with `listJobsQuerySchema`), `getJob`, `retryJob`, `removeJob`, `drainQueue`; use `success()` response helper; catch and re-throw typed exceptions
-- [X] T017 [US1] Implement `backend/src/modules/queue/queue.routes.ts` — wire routes with RBAC: `GET /` → `getOverview` (requirePermission `queue.read`), `GET /:queueName` → `getQueueStats`, `GET /:queueName/jobs` → `listJobs`, `GET /:queueName/jobs/:jobId` → `getJob`, `POST /:queueName/jobs/:jobId/retry` → `retryJob` (requirePermission `queue.manage`), `DELETE /:queueName/jobs/:jobId` → `removeJob` (requirePermission `queue.manage`), `DELETE /:queueName` → `drainQueue` (requirePermission `queue.manage`)
-- [X] T018 [US1] Mount Bull Board middleware in `backend/src/app.ts` — import `createBullBoard` from `@bull-board/api`, `BullMQAdapter` from `@bull-board/bullmq`, `ExpressAdapter` from `@bull-board/express`; create board with all QUEUES values; mount at `/admin/queue-board` with `requireAuth` + `requirePermission('queue.read')` guards
-- [X] T019 [US1] Mount queue module router in `backend/src/app.ts` — `app.use('/api/v1/admin/queues', requireAuth, queueRouter)` where `queueRouter` is imported from `queue.routes.ts`
-- [X] T020 [US1] Seed `queue.read` and `queue.manage` permissions in `backend/prisma/seeds/09_queue.ts` — insert into `tbl_permissions` with `module: 'queue'`; assign both to `SUPER_ADMIN` and `ADMIN` roles in `tbl_role_permissions`; use `upsert` on conflict
+- [X] T028 [US1] Define queue module types in `backend/src/modules/queue/queue.types.ts` — `QueueStats`, `JobInfo`, `ScheduledJobRecord` (with `maxAttempts`, `isSystem`), `JobExecutionLogRecord`, `CreateScheduledJobDto`, `UpdateScheduledJobDto`
+- [X] T029 [US1] Updated queue repository in `backend/src/modules/queue/queue.repository.ts` — added `create`, `delete`, `update`, `createExecutionLog`, `listExecutionLogs`, `pruneExecutionLogs`, updated `mapScheduledJob`
+- [X] T030 [US1] Implement `sanitizeStackTrace()` in `backend/src/common/utils/sanitize-stack.util.ts` — slice to 10 lines, replace absolute paths (FR-016)
+- [X] T031 [US1] Implement queue service methods in `backend/src/modules/queue/queue.service.ts` — all queue/job/scheduled/execution log methods; `getJob` applies sanitizeStackTrace
+- [X] T032 [US1] Updated queue Zod schemas in `backend/src/modules/queue/queue.schema.ts` — cron-parser semantic validation, `createScheduledJobSchema`, `updateScheduledJobSchema`, `listExecutionLogsQuerySchema`
+- [X] T033 [US1] Updated `QueueController` in `backend/src/modules/queue/queue.controller.ts` — all handlers including `listHandlers`, `createScheduledJob`, `deleteScheduledJob`, `listExecutionLogs`
+- [X] T034 [US1] Updated queue routes in `backend/src/modules/queue/queue.routes.ts` — all new routes; Bull Board updated to use `queue.board` permission (SUPER_ADMIN only, FR-024)
+- [X] T035 [US1] Updated `backend/src/app.ts` — registered `/api/v1/admin/queue-handlers` route
+- [ ] T036 [US1] Write integration test `backend/tests/integration/queue.routes.test.ts` — `GET /admin/queues` → 403 without `queue.read`; `GET /admin/queues` → 200 with list (QUEUE_DRIVER=memory); `POST .../retry` requires `queue.manage`; job detail response has no absolute paths in stacktrace; `GET /admin/queue-board` without SUPER_ADMIN → 403
 
-### Frontend for US1
+### Frontend: Queue Dashboard
 
-- [X] T021 [P] [US1] Create `frontend/src/entities/queue/types.ts` — define frontend-facing TypeScript types mirroring backend: `QueueStats`, `JobInfo`, `JobState` union type; export from `frontend/src/entities/queue/index.ts`
-- [X] T022 [P] [US1] Create `frontend/src/features/queue-management/api/queue.api.ts` — implement typed API functions using `apiClient`: `getQueueOverview()`, `getQueueJobs(queueName, params: ListJobsParams)`, `getJob(queueName, jobId)`, `retryJob(queueName, jobId)`, `removeJob(queueName, jobId)`, `drainQueue(queueName)`; each wraps `apiClient.get/post/delete` with proper types from `entities/queue/types`
-- [X] T023 [US1] Create `frontend/src/features/queue-management/model/useQueueStats.ts` — TanStack Query hook `useQueueOverview()` with `refetchInterval: 5000` (5-second polling); create `useJobList(queueName, state, page)` hook with pagination support
-- [X] T024 [US1] Create `frontend/src/features/queue-management/ui/QueueStatCard.tsx` — shadcn/ui Card component showing queue name, stat badges (waiting/active/failed/delayed), color coding (red for failed > 0), click handler navigating to detail page; all text via `t('ui.queue.stats.*')`
-- [X] T025 [US1] Create `frontend/src/features/queue-management/ui/JobList.tsx` — Table component with columns: job name, state badge, attempts, created/processed timestamps; pagination controls; `JobDetailDrawer` opens on row click; retry and remove action buttons
-- [X] T026 [US1] Create `frontend/src/features/queue-management/ui/JobDetailDrawer.tsx` — right-side Sheet/Drawer component showing: job payload (formatted JSON), error reason (if failed), stack trace (collapsible), attempt history; Retry button (calls `retryJob`) and Remove button with confirmation dialog; all actions show toast notifications
-- [X] T027 [US1] Create `frontend/src/pages/QueueDashboardPage.tsx` — renders page header (`t('ui.queue.dashboard.title')`), breadcrumb, `QueueStatCard` grid from `useQueueOverview` hook; shows skeleton loading state; handles empty state
-- [X] T028 [US1] Create `frontend/src/pages/QueueDetailPage.tsx` — reads `:queueName` from route params; renders tab bar (Waiting|Active|Failed|Completed|Delayed); renders `JobList` for selected tab; includes "Drain Queue" button with confirm dialog (requires `queue.manage` permission)
-- [X] T029 [US1] Export queue-management feature from `frontend/src/features/queue-management/index.ts` — re-export components and hooks used by pages
+- [ ] T037 [P] [US1] Create `frontend/src/features/queue-management/api/queue.api.ts` — typed API client methods: `getQueues()`, `getQueue(name)`, `listJobs(name, state, page, size)`, `getJob(name, id)`, `retryJob(name, id)`, `removeJob(name, id)`, `drainQueue(name)`
+- [ ] T038 [P] [US1] Create `frontend/src/features/queue-management/model/useQueueStats.ts` — `useQuery` with `refetchInterval: 5000`, returns `QueueStats[]`; create `frontend/src/features/queue-management/model/useJobList.ts` — paginated job list hook
+- [ ] T039 [US1] Create `frontend/src/features/queue-management/ui/QueueList.tsx` — grid of `QueueCard` components showing queue name + waiting/active/completed/failed/delayed counts; auto-refreshes via `useQueueStats`
+- [ ] T040 [US1] Create `frontend/src/features/queue-management/ui/JobDetailDrawer.tsx` — Sheet drawer: job payload JSON, options, timestamps, sanitized stack trace (renders pre-sanitized response from server); "Retry" and "Remove" mutation buttons with toast feedback
+- [ ] T041 [US1] Create `frontend/src/features/queue-management/ui/JobList.tsx` — paginated table with state tabs (waiting/active/completed/failed/delayed); row click opens `JobDetailDrawer`
+- [ ] T042 [US1] Create `frontend/src/pages/QueueDashboardPage.tsx` and `frontend/src/pages/QueueDetailPage.tsx` — wire to router at `/admin/queues` and `/admin/queues/:name`; add sidebar nav entry; add i18n keys `ui.queue.dashboard.*` to `frontend/src/shared/i18n/locales/{en,vi,fr}.json`
+- [X] T043 [US1] Updated `frontend/src/entities/queue/index.ts` barrel to export `JobExecutionLog`, `CreateScheduledJobDto`
 
-**Checkpoint**: `GET /api/v1/admin/queues` returns 200 with queue stats. Frontend dashboard shows all 5 queues. Failed jobs can be retried. See quickstart.md Scenario A for curl tests.
+**Checkpoint**: US1 complete — admins can monitor all queue states, inspect jobs with sanitized error traces, retry/remove failed jobs. Independent of scheduling features.
 
 ---
 
 ## Phase 4: User Story 2 — Configurable Scheduled Jobs (Priority: P1)
 
-**Goal**: Admins can view all scheduled jobs with their cron expressions and next-run times, toggle them on/off, edit the cron expression, and trigger any job immediately — all changes take effect within 60 seconds without server restart.
+**Goal**: Admin can view all scheduled jobs (handler, cron, maxAttempts, enabled, last/next run), edit cron expression (semantically validated via cron-parser), change max_attempts, toggle enabled, trigger "Run Now".
 
-**Independent Test**: Change a schedule's cron to `* * * * *`, save, wait 65s, see a new report in Scenario B of quickstart.md.
+**Independent Test**: `PATCH /admin/scheduled-jobs/:id` with `cronExpression: "* * * * *"` → observe job fires within 60s → revert — verified in quickstart.md Scenario B.
 
-**Note**: US2 introduces the Scheduler Registry that US3, US4, and US5 depend on. Complete this phase before starting Phase 5–7.
+### Backend: Scheduled Jobs List/Get/Update/Trigger
 
-### Database & Registry for US2
+- [X] T044 [US2] Added `updateScheduledJobSchema` to `backend/src/modules/queue/queue.schema.ts` with cron-parser semantic validation, maxAttempts, enabled, description; at-least-one refine
+- [X] T045 [US2] Added scheduled job repository methods to `backend/src/modules/queue/queue.repository.ts` — `update`, `createExecutionLog`, `listExecutionLogs`, `pruneExecutionLogs`
+- [X] T046 [US2] Added scheduled job service methods to `backend/src/modules/queue/queue.service.ts` — `updateScheduledJob` syncs BullMQ; `triggerScheduledJob` passes maxAttempts
+- [X] T047 [US2] Added controller handlers — all scheduled job endpoints + execution logs
+- [X] T048 [US2] Added routes — GETs require queue.read, mutations require queue.manage; cron validation uses cron-parser
+- [ ] T049 [US2] Extend integration test `queue.routes.test.ts` — `PATCH` with `"0 99 * * *"` → 400; `PATCH` with `enabled: false` → 200 enabled=false; `PATCH` with `maxAttempts: 7` → 200 maxAttempts=7; `POST .../trigger` → 200 with jobId string
 
-- [X] T030 [US2] Implement `backend/src/modules/queue/queue.repository.ts` — `ScheduledJobRepository` class with methods: `findAll()`, `findById(id)`, `findEnabled()`, `updateCronAndEnabled(id, dto)`, `recordRun(id, success, error?)`, `updateNextRunAt(id, nextRunAt)`; all use `prisma.scheduledJob.*`; return domain types from `queue.types.ts`
-- [X] T031 [US2] Create `backend/src/jobs/scheduler-registry.ts` — `SchedulerRegistry` class with: `loadFromDatabase()` (reads all enabled `ScheduledJob` rows, calls `jobDispatcher.upsertSchedule()` for each, updates `next_run_at`), `updateSchedule(id, dto)` (DB update + BullMQ upsert or remove based on `enabled`), `triggerNow(id)` (enqueue immediate job via `jobDispatcher.enqueue()`), `recordRun(id, success, error?)` (DB update of `last_run_at`, `last_run_success`, `last_run_error`); export singleton `schedulerRegistry`
-- [X] T032 [US2] Refactor `backend/src/jobs/scheduler.ts` — replace all hardcoded `upsertJobScheduler` calls with `schedulerRegistry.loadFromDatabase()`; import `schedulerRegistry` from `../jobs/scheduler-registry`; keep `closeEventCalendarScheduler` as `closeAllSchedulers` (close all BullMQ Queue instances created by the registry); update `server.ts` import accordingly
-- [X] T033 [US2] Populate `backend/prisma/seeds/09_queue.ts` with the 5 default `ScheduledJob` rows (nightly-report, user-lifecycle, maintenance-cleanup, event-notifications, dlq-alert) using `prisma.scheduledJob.upsert` with `where: { name }` for idempotency; also seed queue settings (`queue.lifecycle.*`, `queue.maintenance.*`, `queue.report.*`) into `tbl_settings`
-- [X] T034 [US2] Run seed to apply default scheduled jobs: `cd backend && npx prisma db seed` — verify 5 rows in `tbl_scheduled_jobs`
+### Frontend: Scheduled Jobs List + Edit Form
 
-### Backend API for US2
+- [X] T050 [P] [US2] Updated `frontend/src/features/scheduled-jobs/api/scheduled-jobs.api.ts` — all API methods including create, delete, getHandlerKeys, listExecutionLogs
+- [X] T051 [US2] Updated `frontend/src/features/scheduled-jobs/model/useScheduledJobs.ts` — all hooks including useHandlerKeys, useExecutionLogs, useCreateScheduledJob, useDeleteScheduledJob
+- [X] T052 [US2] Updated `frontend/src/features/scheduled-jobs/ui/ScheduledJobList.tsx` — maxAttempts badge, isSystem system badge, History/Delete buttons, Create Job button
+- [X] T053 [US2] Updated `frontend/src/features/scheduled-jobs/ui/ScheduledJobForm.tsx` — edit mode with maxAttempts, description; create mode with handler dropdown and queue select
+- [ ] T054 [US2] Create `frontend/src/pages/ScheduledJobsPage.tsx` — renders `ScheduledJobList`; "Create Job" button placeholder (wired in US3); sidebar nav entry; add i18n keys `ui.queue.schedule.*` to `frontend/src/shared/i18n/locales/{en,vi,fr}.json`
 
-- [X] T035 [US2] Extend `backend/src/modules/queue/queue.types.ts` — add `ScheduledJobRecord` interface (all fields from `tbl_scheduled_jobs`), `UpdateScheduledJobDto` with optional `cronExpression` and `enabled` fields
-- [X] T036 [US2] Extend `backend/src/modules/queue/queue.schema.ts` — add `updateScheduledJobSchema` Zod schema (optional `cronExpression` with 5-part cron regex, optional `enabled` boolean, at-least-one refinement)
-- [X] T037 [US2] Extend `backend/src/modules/queue/queue.service.ts` — add methods: `listScheduledJobs()` (calls `queueRepository.findAll()`), `getScheduledJob(id)` (with 404 throw if not found), `updateScheduledJob(id, dto)` (validate, call `queueRepository.update`, call `schedulerRegistry.updateSchedule`), `triggerScheduledJob(id)` (call `schedulerRegistry.triggerNow(id)`, return enqueued jobId)
-- [X] T038 [US2] Extend `backend/src/modules/queue/queue.controller.ts` — add handlers: `listScheduledJobs`, `getScheduledJob`, `updateScheduledJob` (validate with `updateScheduledJobSchema`), `triggerScheduledJob`
-- [X] T039 [US2] Extend `backend/src/modules/queue/queue.routes.ts` — add routes for scheduled jobs under `/api/v1/admin/scheduled-jobs`: `GET /` (queue.read), `GET /:id` (queue.read), `PATCH /:id` (queue.manage), `POST /:id/trigger` (queue.manage); wire up in `app.ts` with `app.use('/api/v1/admin/scheduled-jobs', requireAuth, scheduledJobRouter)`
-
-### Frontend for US2
-
-- [X] T040 [P] [US2] Create `frontend/src/features/scheduled-jobs/api/scheduled-jobs.api.ts` — typed API: `listScheduledJobs()`, `getScheduledJob(id)`, `updateScheduledJob(id, dto)`, `triggerScheduledJob(id)`; use `apiClient`
-- [X] T041 [US2] Create `frontend/src/features/scheduled-jobs/model/useScheduledJobs.ts` — TanStack Query hooks: `useScheduledJobs()` (list, refetch every 30s), `useUpdateScheduledJob()` mutation (invalidates list on success), `useTriggerScheduledJob()` mutation
-- [X] T042 [US2] Create `frontend/src/features/scheduled-jobs/ui/ScheduledJobList.tsx` — Table with columns: displayName, cronExpression (with `cronstrue` human description tooltip), nextRunAt, lastRunAt, status badge (Enabled/Disabled/Last run failed); Toggle switch for enabled/disabled (calls `updateScheduledJob` mutation); "Edit" button opens `ScheduledJobForm`; "Run Now" button calls `triggerScheduledJob` with confirmation
-- [X] T043 [US2] Create `frontend/src/features/scheduled-jobs/ui/ScheduledJobForm.tsx` — Dialog/Modal with React Hook Form + Zod: cron expression input field, live preview using `cronstrue` (shows "At 02:00 AM" below field), validation error for invalid format; Save button calls `updateScheduledJob`
-- [X] T044 [US2] Create `frontend/src/pages/ScheduledJobsPage.tsx` — page header (`t('ui.queue.scheduled.title')`), `ScheduledJobList` component; handles loading skeleton and empty state
-- [X] T045 [US2] Add sidebar navigation entries in `frontend/src/widgets/AppShell/` — "Queue Monitor" linking to `/admin/queues` and "Scheduled Jobs" linking to `/admin/scheduled-jobs`; add routes in `frontend/src/app/router.tsx`
-- [X] T046 [US2] Export scheduled-jobs feature from `frontend/src/features/scheduled-jobs/index.ts`
-
-**Checkpoint**: `PATCH /api/v1/admin/scheduled-jobs/:id` with `{"cronExpression":"* * * * *"}` returns 200. Schedule updates reflect in BullMQ within 10s. Frontend shows 5 scheduled jobs with toggle switches. See quickstart.md Scenario B.
+**Checkpoint**: US2 complete — admins can view and reconfigure scheduled job schedules and retry counts.
 
 ---
 
-## Phase 5: User Story 3 — Nightly Report Generation (Priority: P2)
+## Phase 5: User Story 3 — Create New Scheduled Job (Priority: P1)
 
-**Goal**: The `report.generate-nightly` job runs on schedule, aggregates system metrics, persists a `JobReport` record, and optionally emails the report to configured recipients.
+**Goal**: Admin creates new recurring job via handler dropdown (populated from HANDLER_REGISTRY). API validates handler key server-side — RCE impossible. System jobs not deletable (isSystem=true → 422).
 
-**Independent Test**: Trigger the nightly-report schedule via "Run Now", wait 10s, `GET /api/v1/admin/reports` returns a report with `activeUsers`, `eventsNext7Days`, `failedJobCount`. See quickstart.md Scenario C.
+**Independent Test**: quickstart.md Scenario C0a (create with valid key → 201), C0b (invalid key → 422), C0c (delete system job → 422, delete user job → 204).
 
-**Depends on**: Phase 4 (scheduler registry must be operational)
+### Backend: Handler Registry Endpoint + Create/Delete
 
-- [X] T047 [US3] Extend `backend/src/modules/queue/queue.repository.ts` — add `JobReportRepository` class (or extend existing) with: `createReport(data)`, `findAllReports(page, size, reportType?)`, `findReportById(id)`; use `prisma.jobReport.*`
-- [X] T048 [US3] Create `backend/src/jobs/handlers/nightly-report.handler.ts` — implement `generateNightlyReport()`: query active user count via `prisma.user.count({ where: { status: 'active', deletedAt: null } })`, new users in 24h, events in next 7 days via event-calendar table, failed job counts via `jobDispatcher.getQueueStats()` for each queue; call `queueRepository.createReport()` to persist; if `getSetting('queue.report.recipients')` is non-empty, call `jobDispatcher.enqueue(QUEUES.MAIL, 'mail.send-report', { recipientList, reportId })`; call `schedulerRegistry.recordRun('nightly-report', true)` on success; catch errors, record failure with error message
-- [X] T049 [US3] Register worker for the `low` queue's report handler in `backend/src/server.ts` — add handler routing inside the `low` queue worker: `if (job.name === 'report.generate-nightly') await generateNightlyReport(job)`; also route `maintenance.*` and `lifecycle.*` in their respective workers (planned in Phase 6–7)
-- [X] T050 [US3] Extend `backend/src/modules/queue/queue.service.ts` — add `listReports(page, size, reportType?)` and `getReport(id)` methods (with 404 throw if not found)
-- [X] T051 [US3] Extend `backend/src/modules/queue/queue.controller.ts` and `queue.routes.ts` — add `GET /api/v1/admin/reports` (queue.read, paginated) and `GET /api/v1/admin/reports/:id` (queue.read); wire up in `app.ts` with `app.use('/api/v1/admin/reports', requireAuth, reportRouter)`
-- [X] T052 [P] [US3] Create `frontend/src/pages/JobReportsPage.tsx` (optional, if time allows) — simple table of report records with date, report type, metrics summary columns; link from sidebar; uses shared `apiClient` to call `/api/v1/admin/reports`
+- [X] T055 [US3] Added `listHandlers()` service method and `GET /admin/queue-handlers` route — returns `{ handlers: string[] }` from `getRegisteredHandlerKeys()`
+- [X] T056 [US3] Added `createScheduledJobSchema` to `backend/src/modules/queue/queue.schema.ts` with all required fields and semantic cron validation
+- [X] T057 [US3] Added `create()` and `delete()` methods to `backend/src/modules/queue/queue.repository.ts`
+- [X] T058 [US3] Added `createScheduledJob()` service method — validates handler key, registers with BullMQ via schedulerRegistry.addSchedule()
+- [X] T059 [US3] Added `deleteScheduledJob()` service method — checks isSystem → 422; removes from BullMQ; deletes DB record
+- [X] T060 [US3] Added `POST /admin/scheduled-jobs` and `DELETE /admin/scheduled-jobs/:id` controller handlers + routes
+- [ ] T061 [US3] Extend integration test `queue.routes.test.ts` — `POST` with handler key `"../../../etc/passwd"` → 422; `POST` with `"0 99 * * *"` cron → 400; `POST` valid → 201 `isSystem=false`; `DELETE` system job → 422; `DELETE` user-created job → 204; `GET /queue-handlers` → 200 with `handlers` array
 
-**Checkpoint**: Trigger nightly-report, verify `tbl_job_reports` has a new row with correct `payload` JSON. See quickstart.md Scenario C.
+### Frontend: Create Job Form + Handler Dropdown
 
----
+- [X] T062 [US3] Added `getHandlerKeys()`, `createScheduledJob(dto)`, `deleteScheduledJob(id)` to `frontend/src/features/scheduled-jobs/api/scheduled-jobs.api.ts`
+- [X] T063 [US3] Added `useHandlerKeys()`, `useCreateScheduledJob()`, `useDeleteScheduledJob()` to `frontend/src/features/scheduled-jobs/model/useScheduledJobs.ts`
+- [X] T064 [US3] Extended `ScheduledJobForm.tsx` with create mode — handler dropdown (no free-text, populated from `useHandlerKeys()`), queue select, name, displayName fields
+- [X] T065 [US3] Wired "Create Job" button in `ScheduledJobList.tsx`; delete confirmation dialog added (button hidden when `isSystem=true`)
 
-## Phase 6: User Story 4 — Automated User Lifecycle Job (Priority: P2)
-
-**Goal**: The `lifecycle.evaluate-users` job evaluates users against configurable rules (email verification grace period, inactivity threshold) and activates/deactivates them in batches with notifications.
-
-**Independent Test**: Create a user with unverified email, set `created_at` to 8+ days ago, trigger lifecycle job, verify user `status` → `inactive`. See quickstart.md Scenario D.
-
-**Depends on**: Phase 4 (scheduler registry)
-
-- [X] T053 [US4] Create `backend/src/jobs/handlers/user-lifecycle.handler.ts` — implement `evaluateUserLifecycle()`: load rules from settings via `getSetting('queue.lifecycle.verification_grace_days')` and `getSetting('queue.lifecycle.inactivity_threshold_days')`; paginate users 100 at a time via `prisma.user.findMany()`; for each user check: if `emailVerifiedAt` is null AND `createdAt` older than grace period → deactivate; if `lastLoginAt` older than inactivity threshold → deactivate; for each status change: `prisma.user.update({ where: { id }, data: { status: 'inactive' } })`, enqueue notification job `jobDispatcher.enqueue(QUEUES.NOTIFICATION, 'notification.account-deactivated', { userId })`; skip if user already has target status (idempotent); log batch stats; call `schedulerRegistry.recordRun('user-lifecycle', true)` on success
-- [X] T054 [US4] Register `lifecycle` queue worker in `backend/src/server.ts` — `createWorker(QUEUES.LIFECYCLE, async (job) => { if (job.name === 'lifecycle.evaluate-users') await evaluateUserLifecycle(job); })`
-- [X] T055 [US4] Seed queue lifecycle settings in `backend/prisma/seeds/09_queue.ts` — upsert `queue.lifecycle.verification_grace_days` (default 7) and `queue.lifecycle.inactivity_threshold_days` (default 180) into `tbl_settings`
-
-**Checkpoint**: Trigger lifecycle job, verify users not meeting criteria get `status = 'inactive'` and a notification is enqueued. Run twice — verify idempotency (no duplicate notifications). See quickstart.md Scenario D.
+**Checkpoint**: US3 complete — admins can create/delete scheduled jobs via handler registry. RCE surface: zero (handler dropdown only, server validates key).
 
 ---
 
-## Phase 7: User Story 5 — Scheduled Maintenance/Cleanup Job (Priority: P3)
+## Phase 6: User Story 4 — Job Execution History & Failure Alerts (Priority: P2)
 
-**Goal**: The `maintenance.cleanup-expired` job runs nightly and removes expired temp files, purges audit logs past retention window, cleans up expired refresh tokens — each cleanup type independently toggleable.
+**Goal**: Admin views per-job execution history (paginated newest-first, error messages visible for failed runs). DLQ-alert job fires once per incident, suppressed until queue recovers.
 
-**Independent Test**: Create expired records, trigger maintenance job, verify records removed. See quickstart.md Scenario E.
+**Independent Test**: quickstart.md Scenario D0 (trigger job → view history); D0a (view sanitized error in history); configure threshold=1 → fail job → alert notification sent once.
 
-**Depends on**: Phase 4 (scheduler registry)
+### Backend: Execution History API + DLQ Alert Handler
 
-- [X] T056 [US5] Create `backend/src/jobs/handlers/maintenance.handler.ts` — implement `runMaintenanceCleanup()`: (1) delete expired temp files older than `getSetting('queue.maintenance.temp_file_ttl_seconds')` via `tempFileStore.purgeExpired()`; (2) hard-delete audit logs where `createdAt < NOW() - retention` via `prisma.auditLog.deleteMany()`; (3) delete expired and revoked refresh tokens via `prisma.refreshToken.deleteMany({ where: { OR: [{ expiresAt: { lt: now } }, { revokedAt: { not: null } }] } })`; log row counts per cleanup type; call `schedulerRegistry.recordRun('maintenance-cleanup', true)` on success
-- [X] T057 [US5] Remove the legacy `setInterval` temp-file cleanup from `backend/src/server.ts` (lines 66–73: the hourly `tempFileStore.purgeExpired(3600)` interval) — replaced by the scheduled maintenance job
-- [X] T058 [US5] Register maintenance handler in the `low` queue worker in `backend/src/server.ts` — add `if (job.name === 'maintenance.cleanup-expired') await runMaintenanceCleanup(job)` to the existing `low` queue worker routing
+- [X] T066 [US4] Added `listExecutionLogs(scheduledJobId, page, size)` service method to `backend/src/modules/queue/queue.service.ts`
+- [X] T067 [US4] Added `GET /admin/scheduled-jobs/:id/execution-logs` route to controller and routes
+- [X] T068 [US4] Created `backend/src/jobs/handlers/dlq-alert.handler.ts` — DLQ threshold check, alert suppression state in tbl_settings, mail enqueue
+- [X] T069 [US4] Registered `checkDlqAlert` in `backend/src/jobs/register-handlers.ts` under key `'maintenance.alert-dlq'`
+- [ ] T070 [US4] Write unit test `backend/tests/unit/dlq-alert.handler.test.ts` — alert enqueued when count >= threshold; NO second enqueue when suppression state `alerted=true`; suppression reset (alerted=false) when count drops below threshold; WARN logged when recipients empty
 
-**Checkpoint**: Trigger maintenance job, verify log output shows counts for each cleanup type. Server no longer has the `setInterval` cleanup. See quickstart.md Scenario E.
+### Frontend: Execution History Drawer
+
+- [X] T071 [US4] Added `listExecutionLogs(scheduledJobId, page, size)` to `frontend/src/features/scheduled-jobs/api/scheduled-jobs.api.ts`
+- [X] T072 [US4] Added `useExecutionLogs()` hook in `frontend/src/features/scheduled-jobs/model/useScheduledJobs.ts`
+- [X] T073 [US4] Created `frontend/src/features/scheduled-jobs/ui/ExecutionHistoryDrawer.tsx` — Dialog: startedAt, durationMs, success badge, expandable error message, pagination
+
+**Checkpoint**: US4 complete — execution history visible in UI with sanitized error messages; DLQ alerts fire and suppress correctly.
 
 ---
 
-## Phase 8: Polish & Cross-Cutting Concerns
+## Phase 7: User Story 5 — Nightly Report Generation Job (Priority: P2)
 
-**Purpose**: Tests, i18n, documentation, final wiring, and validation against all quickstart scenarios.
+**Goal**: Built-in nightly report handler aggregates metrics (active users, new users 24h, events next 7 days, failed jobs), persists a `JobReport` record, optionally enqueues email delivery. Uses event-calendar barrel export (not direct Prisma).
 
-- [ ] T059 Write unit tests for `backend/src/modules/queue/queue.service.ts` in `backend/tests/unit/queue.service.test.ts` — mock `jobDispatcher` (all methods), mock `queueRepository`; test: `getOverview()` calls `listAllQueues()` + parallel `getQueueStats()`; `retryJob()` throws 422 if job not in failed state; `updateScheduledJob()` propagates cron change to `schedulerRegistry`; `triggerScheduledJob()` calls `schedulerRegistry.triggerNow()`
-- [ ] T060 [P] Write integration tests for queue API routes in `backend/tests/integration/queue.routes.test.ts` — use Supertest with `QUEUE_DRIVER=memory`; test: `GET /api/v1/admin/queues` → 403 without `queue.read`, 200 with; `PATCH /api/v1/admin/scheduled-jobs/:id` with invalid cron → 400; `POST /:id/trigger` → 200 with jobId; `DELETE /api/v1/admin/queues/:name` without `queue.manage` → 403
-- [ ] T061 [P] Write unit tests for nightly report handler in `backend/tests/unit/nightly-report.handler.test.ts` — mock prisma queries + `jobDispatcher`; assert: report record created with correct payload fields; mail job enqueued when recipients non-empty; `schedulerRegistry.recordRun` called with success=true
-- [ ] T062 [P] Write unit tests for user lifecycle handler in `backend/tests/unit/user-lifecycle.handler.test.ts` — mock prisma + `jobDispatcher`; assert: only non-compliant users updated; notification enqueued per changed user; running twice makes no additional DB calls for already-inactive users
-- [X] T063 Add i18n keys to `backend/src/locales/en.json`, `vi.json`, `fr.json` — add full `ui.queue.*` key tree from plan.md Phase 4.5 (dashboard, stats, job, scheduled, drain sub-sections); all three locale files must have identical key structure
-- [X] T064 Add queue-related routes to `frontend/src/app/router.tsx` — add routes: `/admin/queues` → `QueueDashboardPage`, `/admin/queues/:queueName` → `QueueDetailPage`, `/admin/scheduled-jobs` → `ScheduledJobsPage`; wrap with `<ProtectedRoute permission="queue.read" />`
-- [X] T065 Update `docs/CHANGELOG.md` — add entry under "Unreleased": `[feat] (queue) Background job queue manager with admin dashboard, scheduler registry, nightly report, user lifecycle, and maintenance jobs (#009)`
-- [X] T066 Update `backend/prisma/seeds/01_permissions.ts` to include the 2 new `queue.*` permissions if not already handled in T020; ensure idempotent `upsert` on `code` field
-- [ ] T067 Run full quickstart verification: follow all scenarios A–H in `specs/009-background-job-queue/quickstart.md`; confirm each expected result matches actual output; document any deviations in this file
+**Independent Test**: Trigger nightly-report job → verify `JobReport` record created with keys `activeUsers`, `newUsers24h`, `eventsNext7Days`, `failedJobCount`, `generatedDurationMs` (quickstart.md Scenario E1, E2).
 
-**Checkpoint**: `cd backend && npm test` passes with ≥80% coverage on `src/modules/queue/`. All quickstart.md scenarios pass. `cd backend && npm run lint && npm run typecheck` — zero errors.
+- [ ] T074 [US5] Add report repository methods to `backend/src/modules/queue/queue.repository.ts` — `createJobReport(dto)`, `listReports(type, page, size)`, `getReport(id)`
+- [ ] T075 [US5] Add report service methods to `backend/src/modules/queue/queue.service.ts` — `listReports(type, page, size)`, `getReport(id)`; add controller handlers + routes `GET /admin/reports` (paginated) and `GET /admin/reports/:id` — require `queue.read`
+- [X] T076 [US5] Updated `backend/src/jobs/handlers/nightly-report.handler.ts` — calls `getUpcomingEventsCount(7)` from event-calendar barrel (C2 fix); adds eventsNext7Days and generatedDurationMs to payload; uses `reportType: 'nightly-summary'`
+- [X] T077 [US5] Registered `generateNightlyReport` in `backend/src/jobs/register-handlers.ts` under key `'report.generate-nightly'`
+- [ ] T078 [US5] Write unit test `backend/tests/unit/nightly-report.handler.test.ts` — mocks `getUpcomingEventsCount` barrel import (not direct Prisma); verifies `JobReport` created with correct payload shape; verifies `schedulerRegistry.recordRun()` called with `success: true`; verifies mail job enqueued when recipients configured
+
+**Checkpoint**: US5 complete — nightly report fires, persists, and optionally emails recipients.
+
+---
+
+## Phase 8: User Story 6 — Automated User Lifecycle Job (Priority: P2)
+
+**Goal**: Lifecycle handler evaluates users in batches of 100, deactivates/reactivates via user barrel (never direct `prisma.user.update()`), enqueues notifications for status changes. Idempotent.
+
+**Independent Test**: Set user `created_at` to 8 days ago without verification → trigger lifecycle job → user status = "inactive" (quickstart.md Scenario F1, F2).
+
+- [X] T079 [US6] Updated `backend/src/jobs/handlers/user-lifecycle.handler.ts` — reads grace/inactivity days from settings; calls `deactivateUser()` from user barrel (C3 fix — NEVER prisma.user.update())
+- [X] T080 [US6] Registered `evaluateUserLifecycle` in `backend/src/jobs/register-handlers.ts` under key `'lifecycle.evaluate-users'`
+- [ ] T081 [US6] Write unit test `backend/tests/unit/user-lifecycle.handler.test.ts` — mocks `deactivateUser` barrel import (NOT direct Prisma); verifies idempotency (already-inactive user → no second `deactivateUser` call); verifies notification enqueued per changed user; verifies batch processing (100 users per page)
+
+**Checkpoint**: US6 complete — user lifecycle runs cleanly through user module service, zero direct cross-module DB access.
+
+---
+
+## Phase 9: User Story 7 — Scheduled Maintenance / Cleanup Job (Priority: P3)
+
+**Goal**: Maintenance handler cleans expired temp files, old audit logs, and revoked refresh tokens. Refresh token cleanup via auth barrel (never direct Prisma). Each type independently toggleable via settings.
+
+**Independent Test**: Trigger maintenance job → verify structured log counts; verify `revokeExpiredTokens()` called from auth barrel (quickstart.md Scenario G1).
+
+- [X] T082 [US7] Updated `backend/src/jobs/handlers/maintenance.handler.ts` — calls `revokeExpiredTokens()` from auth barrel (C1 fix — NEVER prisma.refreshToken.deleteMany()); calls `schedulerRegistry.pruneExecutionLogs()` for execution log cleanup
+- [X] T083 [US7] Registered `runMaintenanceCleanup` in `backend/src/jobs/register-handlers.ts` under key `'maintenance.cleanup-expired'`
+- [ ] T084 [US7] Write unit test `backend/tests/unit/maintenance.handler.test.ts` — verifies `revokeExpiredTokens()` called from auth barrel (NOT `prisma.refreshToken.deleteMany`); verifies disabled cleanup types are skipped with log entry; verifies returned count per type matches mocked data
+
+**Checkpoint**: US7 complete — all 7 user stories independently functional.
+
+---
+
+## Phase 10: Polish & Cross-Cutting Concerns
+
+**Purpose**: Event-calendar handler wiring, scheduler refactor, integration test coverage, i18n completion, quickstart validation.
+
+- [X] T085 [P] Registered `event-calendar.process-notifications` and `webhook.cleanup-deliveries` in `backend/src/jobs/register-handlers.ts`
+- [X] T086 [P] Updated `backend/src/jobs/scheduler.ts` — added `import './register-handlers'`, added `dlq-alert` handler branch in LOW queue worker
+- [ ] T087 Write full integration test `backend/tests/integration/scheduled-jobs.routes.test.ts` — covers: `GET /queue-handlers` → 200 with handlers array; `POST /scheduled-jobs` valid → 201 `isSystem=false`; `POST` invalid handler → 422; `POST` `"0 99 * * *"` → 400; `DELETE` system job → 422; `DELETE` user job → 204; `GET /:id/execution-logs` → 200 paginated; `PATCH` with invalid cron → 400; `PATCH` maxAttempts=7 → 200
+- [ ] T088 [P] Write unit test `backend/tests/unit/queue.service.test.ts` — `createScheduledJob` validates handler key (invalid → UnprocessableEntity); `deleteScheduledJob` throws 422 if `isSystem=true`; `updateScheduledJob` rejects semantically invalid cron; `retryJob` delegates to jobDispatcher; `sanitizeStackTrace` removes absolute paths and truncates to 10 lines
+- [ ] T089 [P] Complete i18n: copy all `ui.queue.*` key stubs from `frontend/src/shared/i18n/locales/en.json` to `vi.json` and `fr.json` with translated values (all 4 namespaces: dashboard, schedule, form, history)
+- [ ] T090 Run quickstart.md Scenarios A–J end-to-end verification: `docker-compose up -d postgres redis && cd backend && npx prisma migrate dev && npx prisma db seed && npm run dev` + `cd frontend && npm run dev` — verify all curl scenarios produce expected HTTP codes and response shapes; screenshot `/admin/queues` and `/admin/scheduled-jobs` pages
 
 ---
 
@@ -192,122 +242,123 @@
 
 ### Phase Dependencies
 
-- **Setup (Phase 1)**: No dependencies — start immediately
-- **Foundational (Phase 2)**: Depends on Phase 1 completion — **BLOCKS all user stories**
-- **US1 — Queue Dashboard (Phase 3)**: Depends on Phase 2
-- **US2 — Scheduled Jobs (Phase 4)**: Depends on Phase 2 + Phase 1 migration
-- **US3 — Nightly Report (Phase 5)**: **Depends on Phase 4 (scheduler registry must exist)**
-- **US4 — User Lifecycle (Phase 6)**: **Depends on Phase 4 (scheduler registry must exist)**
-- **US5 — Maintenance (Phase 7)**: **Depends on Phase 4 (scheduler registry must exist)**
-- **Polish (Phase 8)**: Depends on all desired user stories being complete
+```
+Phase 1 (Setup) — no deps, all tasks parallelizable
+    └── Phase 2 (Foundational) — BLOCKS ALL user stories
+            ├── 2A barrel exports — unblocks US5/US6/US7 handlers
+            ├── 2B JobDispatcher — unblocks US1 (queue stats API)
+            └── 2C migration + SchedulerRegistry — unblocks US2/US3/US4
+                    ├── US1 (Phase 3) — P1, independent
+                    ├── US2 (Phase 4) — P1, independent of US1
+                    │       └── US3 (Phase 5) — P1, extends US2 routes
+                    ├── US4 (Phase 6) — P2, independent of US1/US2/US3
+                    ├── US5 (Phase 7) — P2, needs 2A (event-calendar barrel)
+                    ├── US6 (Phase 8) — P2, needs 2A (user barrel)
+                    └── US7 (Phase 9) — P3, needs 2A (auth barrel)
+                            └── Phase 10 (Polish) — all stories complete
+```
 
-### User Story Dependencies
+### Within Each User Story
 
-- **US1 (Phase 3)**: Independent — can start after Phase 2
-- **US2 (Phase 4)**: Independent — can start after Phase 2 + migration
-- **US3 (Phase 5)**: Depends on US2 (Phase 4) complete
-- **US4 (Phase 6)**: Depends on US2 (Phase 4) complete
-- **US5 (Phase 7)**: Depends on US2 (Phase 4) complete — US3/US4/US5 can run in parallel after Phase 4
+1. Schema (Zod) → Repository → Service → Controller → Routes → Integration test
+2. Backend complete → Frontend API client → Query hooks → UI components → Page wiring → i18n
+3. Handler file → register in register-handlers.ts → unit test
 
-### Within Each Phase
+### Parallel Opportunities
 
-- Tasks marked [P] within the same phase can run in parallel (different files)
-- Backend tasks (API) before frontend tasks within each user story
-- DB/repository tasks before service tasks
-- Service tasks before controller/routes tasks
+- T001–T007 (Phase 1 Setup): all can run in parallel
+- T008–T010 (auth barrel) parallel with T011–T013 (user barrel) parallel with T014–T016 (event-calendar barrel)
+- T017–T019 (JobDispatcher + adapters) can run parallel with T023–T024 (migration)
+- Once Foundational complete: US1/US4/US5/US6/US7 all start in parallel
+- US2 backend (T044–T049) parallel with US1 backend (already done) — different route handlers
+- US3 extends US2 routes — start T055 (handlers endpoint) in parallel with US2 backend
 
 ---
 
-## Parallel Execution Examples
+## Parallel Example: Phase 2A — Barrel Exports (all parallel)
 
-### Phase 2 — Foundational (after Phase 1 complete)
-
-```
-T007 (dispatcher interface)      → must complete first
-T008 (queue-registry)            → can run in parallel with T007
-                                 ↓ (T007 + T008 done)
-T009 (bullmq adapter)           → depends on T007 + T008
-T010 (memory adapter)           → can run in parallel with T009
-T011 (worker.ts)                → can run in parallel with T009/T010
-T012 (index.ts re-exports)      → depends on T007–T011
+```bash
+# 3 independent module additions, run simultaneously:
+Task T008–T010: auth module — deleteExpiredAndRevokedRefreshTokens + revokeExpiredTokens + index export
+Task T011–T013: user module — updateStatus + deactivate/reactivate + index export
+Task T014–T016: event-calendar module — countEventsInRange + getUpcomingEventsCount + index export
 ```
 
-### Phase 3 — US1 Backend + Frontend (after Phase 2 complete)
+## Parallel Example: User Story 1 Backend
 
-```
-T013 (types)                    → first
-T014 (schema) [P]               → parallel with T013
-                                ↓
-T015 (service)                  → depends on T013
-T016 (controller)               → depends on T015
-T017 (routes)                   → depends on T016
-T018 (bull board mount)         → depends on T002 + Phase 2 [P with T019]
-T019 (router mount) [P]         → parallel with T018
-T020–T021 (seed) [P]            → parallel with T013
-                ↓ (backend complete)
-T021 (entity types) [P]         → parallel
-T022 (api client) [P]           → parallel
-T023 (hooks)                    → depends on T022
-T024–T026 (UI components)       → parallel with each other [P]
-T027–T028 (pages)               → depends on T024–T026
-```
-
-### Phase 4 — US2 (after Phase 2 + migration complete)
-
-```
-T030 (repository)               → first
-T031 (scheduler-registry)       → depends on T030
-T032 (scheduler.ts refactor)    → depends on T031
-T033–T034 (seed + run)          → depends on T030
-T035 (extend types) [P]         → parallel with T030
-T036 (extend schema) [P]        → parallel with T030
-T037 (extend service)           → depends on T030 + T031
-T038–T039 (controller + routes) → depends on T037
-                ↓
-T040 (api client) [P]           → parallel
-T041 (hooks)                    → depends on T040
-T042–T043 (UI components) [P]   → parallel
-T044 (page)                     → depends on T042
-T045–T046 (routing + export)    → parallel
+```bash
+# After T028 (types defined), these run in parallel:
+Task T029: queue.repository.ts (getQueueStats, listJobs, etc.)
+Task T030+T031: queue.service.ts (sanitizeStackTrace, service methods)
+Task T032: queue.schema.ts (Zod schemas)
+# Then T033 (controller) after T029–T032 complete
 ```
 
 ---
 
 ## Implementation Strategy
 
-### MVP First (US1 + US2 — Full Queue Dashboard)
+### MVP First (US1 — Queue Admin Dashboard)
 
-1. Complete Phase 1: Setup
-2. Complete Phase 2: Foundational (Enhanced Infrastructure)
-3. Complete Phase 3: US1 (Queue Admin Dashboard)
-4. **STOP and VALIDATE**: `GET /api/v1/admin/queues` works, frontend dashboard shows queues
-5. Complete Phase 4: US2 (Configurable Schedules)
-6. **STOP and VALIDATE**: Toggle a schedule, change cron, trigger manually
-7. Deploy/demo — this is the core value
+1. Complete Phase 1 (Setup) + Phase 2B (JobDispatcher) + Phase 2C (migration)
+2. Complete Phase 3 (US1) — queue stats API + frontend dashboard
+3. **VALIDATE**: `/admin/queues` shows live queue data, retry/remove works, Bull Board blocked for non-SUPER_ADMIN
+4. Demo to ops team — visible queue monitoring from day 1
 
 ### Incremental Delivery
 
-1. Phases 1–2 → Infrastructure ready (no user-facing features yet)
-2. Phase 3 (US1) → Queue dashboard live → operators can see/retry failed jobs
-3. Phase 4 (US2) → Schedules configurable → no redeploy needed to change cron
-4. Phase 5 (US3) → Nightly reports appearing every morning
-5. Phase 6 (US4) → User lifecycle automated
-6. Phase 7 (US5) → Maintenance automated, removes `setInterval` from `server.ts`
+| Step | Delivers |
+|------|---------|
+| Setup + Foundational | Foundation only |
+| + US1 | Queue monitoring dashboard → **demo to ops** |
+| + US2 | Editable scheduled jobs → **no deploy to change cron** |
+| + US3 | Create jobs UI → **new job in 2 min, zero RCE risk** |
+| + US4 | History + DLQ alerts → **failure visibility + proactive alerting** |
+| + US5 | Nightly report → **business metrics automated** |
+| + US6 | User lifecycle automation |
+| + US7 | Maintenance cleanup |
+| + Polish | Tests, i18n, docs |
 
-### Parallel Team Strategy
+### Team Strategy (multiple developers)
 
-With multiple developers after Phase 2 is complete:
-- **Developer A**: US1 backend (T013–T020) → US1 frontend (T021–T029)
-- **Developer B**: US2 backend (T030–T039) → US2 frontend (T040–T046)
-- **Developer C** (after Phase 4): US3 handler (T047–T052) + US4 handler (T053–T055) + US5 handler (T056–T058)
+1. All complete Setup + Foundational together
+2. Once Foundational done simultaneously:
+   - Developer A: US1 (queue dashboard)
+   - Developer B: US2 + US3 (scheduled job CRUD)
+   - Developer C: US4 (history + alerts)
+3. Second sprint:
+   - Developer A: US5 (nightly report)
+   - Developer B: US6 (lifecycle)
+   - Developer C: US7 (maintenance) + Polish
+
+---
+
+## Task Count Summary
+
+| Phase | Tasks | Parallelizable |
+|-------|-------|---------------|
+| Phase 1 — Setup | 7 (T001–T007) | 6 |
+| Phase 2 — Foundational | 20 (T008–T027) | 12 |
+| Phase 3 — US1 Queue Dashboard | 16 (T028–T043) | 9 |
+| Phase 4 — US2 Configure Jobs | 11 (T044–T054) | 3 |
+| Phase 5 — US3 Create Job | 11 (T055–T065) | 2 |
+| Phase 6 — US4 History + Alerts | 8 (T066–T073) | 0 |
+| Phase 7 — US5 Nightly Report | 5 (T074–T078) | 0 |
+| Phase 8 — US6 Lifecycle | 3 (T079–T081) | 0 |
+| Phase 9 — US7 Maintenance | 3 (T082–T084) | 0 |
+| Phase 10 — Polish | 6 (T085–T090) | 3 |
+| **Total** | **90** | **35** |
 
 ---
 
 ## Notes
 
-- [P] tasks = different files, no dependencies — safe to parallelize
-- Each user story checkpoint in quickstart.md provides a concrete verification test
-- T057 removes legacy `setInterval` from `server.ts` — coordinate with US5 (Phase 7) to avoid regression
-- `QUEUE_DRIVER=memory` in `.env.test` ensures all tests run without Redis
-- Any new job added after this feature ships must follow the 3-step pattern documented in plan.md
-- Bull Board at `/admin/queue-board` provides deep job inspection beyond the custom React pages
+- `[P]` tasks target different files — safe to run concurrently
+- `[Story]` maps each task to spec.md user story for traceability
+- Each user story is independently completable and testable after Foundational phase
+- TDD: write failing test → implement → verify green → refactor (constitution P17)
+- Commit after each story checkpoint
+- **Security invariant**: `isValidHandlerKey()` MUST be called in service layer before any `createScheduledJob` or `updateScheduledJob` — this is what prevents RCE
+- **Stack trace invariant**: `sanitizeStackTrace()` MUST run before any job error detail reaches the client (FR-016)
+- **DLQ cap invariant**: `removeOnFail: 500` in `QUEUE_DEFAULT_CONFIGS` — never set to `false` (FR-031)
+- **Module boundary invariant**: job handlers MUST NOT call `prisma.*` on another module's tables — always use barrel exports (FR-042)

@@ -55,7 +55,7 @@ function LayoutCard({
         'flex-1 flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all text-left cursor-pointer',
         selected
           ? 'border-primary bg-primary/5'
-          : 'border-border bg-white hover:border-primary/40 hover:bg-muted/30',
+          : 'border-border bg-card hover:border-primary/40 hover:bg-muted/30',
       )}
     >
       <div className={clsx('transition-colors', selected ? 'text-primary' : 'text-muted-foreground')}>

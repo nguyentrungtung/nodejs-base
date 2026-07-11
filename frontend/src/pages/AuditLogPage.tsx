@@ -7,6 +7,7 @@ import { Button } from '@shared/ui/button';
 import { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { UAParser } from 'ua-parser-js';
+import { AuditActivityChart } from '@features/audit-log-viewer';
 
 type AuditEntry = {
   id: string;
@@ -77,6 +78,8 @@ export function AuditLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Audit Log" description="Immutable record of all sensitive operations" />
+
+      <AuditActivityChart action={action || undefined} />
 
       {/* Filter bar */}
       <div className="flex gap-3 flex-wrap">

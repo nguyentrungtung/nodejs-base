@@ -41,9 +41,15 @@ export const verifyEmailSchema = z.object({
   token: z.string().min(1, 'Token is required'),
 });
 
+export const verify2faSchema = z.object({
+  challengeToken: z.string().min(1, 'Challenge token is required'),
+  totpCode: z.string().min(6, 'TOTP code is required').max(8),
+});
+
 export type RegisterDto = z.infer<typeof registerSchema>;
 export type LoginDto = z.infer<typeof loginSchema>;
 export type RefreshDto = z.infer<typeof refreshSchema>;
 export type ForgotPasswordDto = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
 export type VerifyEmailDto = z.infer<typeof verifyEmailSchema>;
+export type Verify2faDto = z.infer<typeof verify2faSchema>;

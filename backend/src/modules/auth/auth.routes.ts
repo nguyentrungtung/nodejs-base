@@ -12,6 +12,7 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
   verifyEmailSchema,
+  verify2faSchema,
 } from './auth.schema';
 
 export const authRouter = Router();
@@ -136,6 +137,31 @@ authRouter.post('/reset-password', validate(resetPasswordSchema), authController
  *     security: []
  */
 authRouter.post('/verify-email', validate(verifyEmailSchema), authController.verifyEmail);
+
+/**
+ * @openapi
+ * /api/v1/auth/2fa/verify:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Complete login with 2FA TOTP code
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [challengeToken, totpCode]
+ *             properties:
+ *               challengeToken: { type: string }
+ *               totpCode: { type: string, minLength: 6, maxLength: 8 }
+ *     responses:
+ *       200:
+ *         description: Login successful with token pair
+ *       401:
+ *         description: Invalid or expired challenge token / TOTP code
+ */
+authRouter.post('/2fa/verify', authRateLimit, validate(verify2faSchema), authController.verify2fa);
 
 /**
  * @openapi

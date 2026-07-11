@@ -1,1 +1,10 @@
-export type { QueueStats, QueueOverview, JobInfo, JobState, ScheduledJobRecord, ListJobsParams } from './types';
+export type {
+  QueueStats,
+  QueueOverview,
+  JobInfo,
+  JobState,
+  ScheduledJobRecord,
+  JobExecutionLog,
+  CreateScheduledJobDto,
+  ListJobsParams,
+} from './types';

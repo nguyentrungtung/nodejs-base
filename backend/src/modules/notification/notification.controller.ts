@@ -4,6 +4,8 @@ import { success } from '@common/utils/response.util';
 import { parsePaginationQuery } from '@common/utils/pagination.util';
 import { requireUser } from '@common/utils/request.util';
 import { sseManager } from './sse-manager';
+import { updatePreferencesSchema, createBroadcastSchema } from './notification.schema';
+import { UnprocessableException, NotFoundException } from '@common/exception';
 
 export async function listNotifications(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -66,4 +68,53 @@ export function streamNotifications(req: Request, res: Response): void {
     clearInterval(heartbeat);
     sseManager.disconnect(userId, res);
   });
+}
+
+export async function listPreferences(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = requireUser(req).sub;
+    const prefs = await notifService.listPreferences(userId);
+    res.json(success(prefs));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function updatePreferences(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = requireUser(req).sub;
+    const parsed = updatePreferencesSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new UnprocessableException('Invalid preferences payload', parsed.error.flatten().fieldErrors);
+    }
+    const result = await notifService.updatePreferences(userId, parsed.data.preferences);
+    res.json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function createBroadcast(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = requireUser(req).sub;
+    const parsed = createBroadcastSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new UnprocessableException('Invalid broadcast payload', parsed.error.flatten().fieldErrors);
+    }
+    const result = await notifService.createBroadcast(parsed.data, userId);
+    res.status(201).json(success(result));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function getBroadcastStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { id } = req.params as { id: string };
+    const broadcast = await notifService.getBroadcast(id);
+    if (!broadcast) throw new NotFoundException('Broadcast not found');
+    res.json(success(broadcast));
+  } catch (e) {
+    next(e);
+  }
 }

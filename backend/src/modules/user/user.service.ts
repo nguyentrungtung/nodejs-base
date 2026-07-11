@@ -262,10 +262,26 @@ export async function adminDeleteUser(userId: string, actorId: string) {
   const user = await userRepo.findById(userId);
   if (!user) throw new NotFoundException('User not found');
   if (userId === actorId) throw new ForbiddenException('Cannot delete your own account');
+
+  // P34 delete pipeline (soft-delete variant):
+  // Step 1: Revoke all active sessions — prevent stale tokens from authenticating after deletion
+  await prisma.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  // Step 2: Remove device tokens — stop push notifications to deleted user
+  await prisma.deviceToken.deleteMany({ where: { userId } });
+  // Step 3: Remove OAuth providers — release unique email/social constraints
+  await prisma.oAuthProvider.deleteMany({ where: { userId } });
+  // Step 4: Remove TOTP secret & backup codes (delete child backup codes first due to Restrict constraint)
+  await prisma.totpBackupCode.deleteMany({ where: { userId } });
+  await prisma.userTotpSecret.deleteMany({ where: { userId } });
+  // Step 5: Soft-delete the user record
   await prisma.user.update({
     where: { id: userId },
     data: { deletedAt: new Date(), updatedBy: actorId },
   });
+
   try {
     await require('../audit/index').auditLog('user.deleted', { actorId, entityType: 'User', entityId: userId });
   } catch {}

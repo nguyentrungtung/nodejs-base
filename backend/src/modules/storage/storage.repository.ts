@@ -1,4 +1,5 @@
 import { prisma } from '@common/db/prisma';
+import { Prisma } from '@prisma/client';
 import { FileMeta } from './storage.types';
 
 const fileInclude = {
@@ -71,7 +72,7 @@ export async function findFiles(params: {
   cursor?: string;
 }): Promise<{ data: FileMeta[]; total: number; nextCursor: string | null }> {
   const { page, size, search, mimeType, category, folderId, cursor } = params;
-  const where: Parameters<typeof prisma.file.findMany>[0]['where'] = { deletedAt: null };
+  const where: Prisma.FileWhereInput = { deletedAt: null };
 
   if (search) {
     where!['originalName'] = { contains: search, mode: 'insensitive' };

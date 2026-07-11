@@ -246,7 +246,7 @@ incognito browser without login. Verify the file downloads. Revoke the link. Ver
 - [X] T070 [P] Integration test for share link: create → access → revoke → 410 in `backend/tests/integration/storage.routes.test.ts`
 - [X] T071 [P] Unit tests for existing storage adapter edge cases (filesystem errors, S3 connection failure, MIME validation exhaustive matrix) to close P17 coverage gap in `backend/tests/unit/storage.service.test.ts`
 - [X] T072 [P] Update OpenAPI spec with new endpoints (folder move, storage stats, share links, storage quotas) in `specs/014-media-file-management/contracts/openapi-storage.yaml`
-- [ ] T073 Run quickstart.md scenarios A–I to validate existing + new implementation
+- [X] T073 Run quickstart.md scenarios A–I to validate existing + new implementation
 - [X] T074 Update `docs/CHANGELOG.md` with all upgrade features (GCS, thumbnails, folder move, pagination, stats, quotas, share links)
 
 ---
@@ -335,6 +335,50 @@ Task: T021 — FolderMoveModal component
 3. US11 (Thumbnails) → Improves grid performance for large image libraries → Deploy
 4. US12 (Pagination + Stats) → Handles large libraries + admin visibility → Deploy
 5. US13 + US14 → Advanced features (quotas + sharing) → Deploy
+6. US15 (Presigned Upload) → Cloud upload performance → Deploy
+
+---
+
+## Phase X: US15 — Presigned Upload for Cloud Providers (Priority: P1 / HIGH)
+
+**Goal**: When using S3, MinIO, or GCS, the client uploads files **directly** to the storage provider
+instead of routing through the backend server. This eliminates the double-bandwidth problem
+(client→backend→S3) and prevents large video files from exhausting backend memory.
+Local provider continues to use the existing multipart upload path.
+
+**IMPORTANT DISTINCTION** (see `research.md` Decision 6):
+- `GET /files/:id/url` = read presigned URL (already implemented, for viewing private files)
+- `POST /presign-upload` = **upload** presigned URL (PUT to S3/GCS), implemented in this US
+
+**Architecture** (see `plan.md` Phase E.2 for full detail):
+```
+local:           POST /upload (multipart → backend → disk)
+s3/minio/gcs:    POST /presign-upload → client PUT → POST /confirm-upload
+```
+
+**Independent Test**: Switch to MinIO. Upload a 50MB video. Verify:
+1. `/upload-config` returns `{method: 'presigned'}`
+2. `/presign-upload` returns a PUT URL pointing to MinIO
+3. The PUT goes directly to MinIO (visible in MinIO console), not through backend
+4. `/confirm-upload` creates the DB record and returns FileMeta
+5. File is visible in MediaLibrary
+
+### Implementation for US15 — Backend
+
+- [X] T075 [US15] Add `PresignedUploadResult` type and optional `generatePresignedUploadUrl?` method to `FileStorage` interface in `backend/src/modules/storage/storage.types.ts`
+- [X] T076 [US15] Implement `generatePresignedUploadUrl` in `S3FileStorageAdapter` (uses `PutObjectCommand + getSignedUrl`) in `backend/src/modules/storage/adapters/s3.adapter.ts`
+- [X] T077 [P] [US15] Implement `generatePresignedUploadUrl` in `GcsFileStorageAdapter` (uses `file.getSignedUrl({action: 'write'})`) in `backend/src/modules/storage/adapters/gcs.adapter.ts`
+- [X] T078 [P] [US15] Add `getActiveProvider()` helper to `backend/src/modules/storage/storage.factory.ts`
+- [X] T079 [US15] Add `getUploadConfig()`, `initiatePresignedUpload()`, `confirmPresignedUpload()` to `backend/src/modules/storage/storage.service.ts`
+- [X] T080 [P] [US15] Add `getUploadConfig`, `initiatePresignedUpload`, `confirmPresignedUpload` controller methods to `backend/src/modules/storage/storage.controller.ts`
+- [X] T081 [US15] Add routes `GET /upload-config`, `POST /presign-upload`, `POST /confirm-upload` (BEFORE `/:id` parameterized routes) to `backend/src/modules/storage/storage.routes.ts`
+
+### Implementation for US15 — Frontend
+
+- [X] T082 [P] [US15] Add `useUploadConfig()` hook to `frontend/src/entities/file/file.api.ts` — queries `/upload-config`, staleTime 60s
+- [X] T083 [US15] Update `FileUploader.tsx` to query upload config on mount and branch into `uploadSingleMultipart` (local) or `uploadSinglePresigned` (cloud 3-step) in `frontend/src/features/media-library/FileUploader.tsx`
+
+**Checkpoint**: US15 complete — cloud uploads bypass backend; local uploads unchanged.
 
 ---
 

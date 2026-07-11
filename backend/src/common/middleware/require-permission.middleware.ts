@@ -8,11 +8,12 @@ export function requirePermission(permission: string) {
       return next(new UnauthorizedException('Authentication required'));
     }
 
-    if (!req.user.permissions.includes(permission)) {
+    const permissions = req.user.permissions || [];
+    if (!permissions.includes(permission)) {
       return next(
         new ForbiddenException(
           `Permission '${permission}' required`,
-          { required: permission, provided: req.user.permissions }
+          { required: permission, provided: permissions }
         )
       );
     }

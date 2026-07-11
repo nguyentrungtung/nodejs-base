@@ -202,3 +202,16 @@ export function useFilePresignedUrl(id: string, ttl = 3600) {
     staleTime: (ttl - 60) * 1000, // refresh 1 min before expiry
   });
 }
+
+export function useUploadConfig() {
+  return useQuery({
+    queryKey: ['upload-config'],
+    queryFn: () =>
+      apiClient
+        .get<{ success: boolean; data: { method: 'multipart' | 'presigned'; provider: string } }>(
+          '/api/v1/files/upload-config'
+        )
+        .then((r) => r.data.data),
+    staleTime: 60_000,
+  });
+}

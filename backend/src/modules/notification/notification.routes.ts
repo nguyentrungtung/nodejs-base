@@ -95,3 +95,19 @@ notificationRouter.patch('/:id/read', authMiddleware, notifController.markAsRead
  *         description: Unauthorized
  */
 notificationRouter.post('/read-all', authMiddleware, notifController.markAllAsRead);
+
+notificationRouter.get('/preferences', authMiddleware, notifController.listPreferences);
+notificationRouter.put('/preferences', authMiddleware, notifController.updatePreferences);
+
+notificationRouter.post(
+  '/broadcast',
+  authMiddleware,
+  requirePermission('notification.manage'),
+  notifController.createBroadcast,
+);
+notificationRouter.get(
+  '/broadcast/:id',
+  authMiddleware,
+  requirePermission('notification.manage'),
+  notifController.getBroadcastStatus,
+);

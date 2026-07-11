@@ -227,6 +227,7 @@ export async function update(
 }
 
 export async function softDelete(id: string): Promise<void> {
+  await prisma.emailTemplateParam.deleteMany({ where: { templateId: id } });
   await prisma.emailTemplate.update({ where: { id }, data: { deletedAt: new Date() } });
 }
 

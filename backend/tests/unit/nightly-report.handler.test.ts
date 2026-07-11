@@ -5,6 +5,8 @@ const mockJobReportCreate = jest.fn();
 const mockGetQueueStats = jest.fn();
 const mockRecordRun = jest.fn();
 
+const mockEventCount = jest.fn();
+
 jest.mock('@common/db/prisma', () => ({
   prisma: {
     user: {
@@ -12,6 +14,9 @@ jest.mock('@common/db/prisma', () => ({
     },
     jobReport: {
       create: (...args: unknown[]) => mockJobReportCreate(...args),
+    },
+    event: {
+      count: (...args: unknown[]) => mockEventCount(...args),
     },
   },
 }));
@@ -43,6 +48,7 @@ import { generateNightlyReport } from '../../src/jobs/handlers/nightly-report.ha
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEventCount.mockResolvedValue(0);
 });
 
 describe('generateNightlyReport', () => {
@@ -61,8 +67,8 @@ describe('generateNightlyReport', () => {
     expect(mockJobReportCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          reportType: 'nightly',
-          generatedBy: 'system',
+          reportType: 'nightly-summary',
+          generatedBy: 'scheduled',
           payload: expect.objectContaining({
             activeUsers: 500,
             newUsers24h: 12,

@@ -1,0 +1,158 @@
+openapi: 3.1.0
+info:
+  title: i18n API — Feature 013
+  version: "1.0"
+
+paths:
+  /api/v1/i18n/{lang}:
+    get:
+      summary: Get locale translation JSON
+      description: |
+        Returns the full translation JSON for the requested language.
+        Response includes ETag and Cache-Control headers for browser caching.
+        Returns 304 Not Modified if client's If-None-Match matches current ETag.
+      tags: [i18n]
+      security: []
+      parameters:
+        - in: path
+          name: lang
+          required: true
+          schema:
+            type: string
+            enum: [en, vi, fr]
+        - in: header
+          name: If-None-Match
+          required: false
+          schema:
+            type: string
+          description: ETag value from previous response for cache validation
+      responses:
+        "200":
+          description: Locale translations
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: SHA-256 hash of translation content (changes on hot-reload)
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=3600, must-revalidate
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "304":
+          description: Not Modified — client cache is still valid
+        "404":
+          description: Locale not found
+
+  /api/v1/i18n/reload:
+    post:
+      summary: Hot-reload locale files from disk
+      description: |
+        Reloads one or all locale files from disk without restarting the server.
+        Updates the in-memory LocaleRegistry and recomputes ETags.
+        Clients will receive new content on next fetch (ETag changed → cache busted).
+        Requires permission: i18n.reload
+      tags: [i18n]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lang:
+                  type: string
+                  enum: [en, vi, fr]
+                  description: If omitted, all locales are reloaded
+      responses:
+        "200":
+          description: Reload successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      reloaded:
+                        type: array
+                        items:
+                          type: string
+                        example: [en, vi, fr]
+                      etags:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        example:
+                          en: "sha256:abc123"
+                          vi: "sha256:def456"
+                          fr: "sha256:789ghi"
+        "403":
+          description: Missing permission i18n.reload
+
+  /api/v1/i18n/completeness:
+    get:
+      summary: Translation completeness report
+      description: |
+        Returns a report of missing translation keys for each non-English locale,
+        compared against the English locale as the reference.
+        Requires permission: i18n.reload
+      tags: [i18n]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Completeness report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      totalKeys:
+                        type: integer
+                        description: Total keys in en.json (reference)
+                        example: 142
+                      locales:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            lang:
+                              type: string
+                              example: vi
+                            missingCount:
+                              type: integer
+                              example: 12
+                            missingKeys:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - "ui.webhook.form.name"
+                                - "email.subjects.verification"
+                            completenessPercent:
+                              type: number
+                              example: 91.5
+        "403":
+          description: Missing permission i18n.reload
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

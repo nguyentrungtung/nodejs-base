@@ -144,4 +144,16 @@ export const authRepository = {
       },
     });
   },
+
+  async deleteExpiredAndRevokedRefreshTokens(before: Date): Promise<number> {
+    const result = await prisma.refreshToken.deleteMany({
+      where: {
+        OR: [
+          { expiresAt: { lt: before } },
+          { revokedAt: { lt: before } },
+        ],
+      },
+    });
+    return result.count;
+  },
 };

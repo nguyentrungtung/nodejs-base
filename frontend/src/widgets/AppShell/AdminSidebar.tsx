@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, Shield, Settings, ScrollText, Images, ChevronDown, ChevronRight, CalendarDays, Mail, ListChecks, ActivitySquare } from 'lucide-react';
+import { LayoutDashboard, Users, Shield, Settings, ScrollText, Images, ChevronDown, ChevronRight, CalendarDays, Mail, ListChecks, ActivitySquare, Webhook, Plug, BarChart2 } from 'lucide-react';
 import { Can } from '@shared/ui/Can';
 import { useAuth } from '@shared/hooks/useAuth';
 import { usePublicSettings } from '@entities/settings/settings.api';
@@ -17,6 +17,7 @@ type NavItemType = {
 
 const navItems: NavItemType[] = [
   { path: '/', label: 'ui.sidebar.dashboard', icon: LayoutDashboard, permission: null },
+  { path: '/reports', label: 'ui.sidebar.reports', icon: BarChart2, permission: 'analytics.view' },
   { path: '/calendar', label: 'ui.sidebar.calendar', icon: CalendarDays, permission: 'event.view.me' },
   { path: '/media', label: 'ui.sidebar.media', icon: Images, permission: 'storage.list' },
   {
@@ -26,6 +27,16 @@ const navItems: NavItemType[] = [
     children: [
       { path: '/admin/queues', label: 'ui.sidebar.queueDashboard', icon: ActivitySquare, permission: 'queue.read' },
       { path: '/admin/scheduled-jobs', label: 'ui.sidebar.scheduledJobs', icon: ListChecks, permission: 'queue.read' },
+    ],
+  },
+  {
+    label: 'ui.sidebar.webhooks',
+    icon: Webhook,
+    permission: 'webhook.view',
+    children: [
+      { path: '/webhooks', label: 'ui.sidebar.webhookEndpoints', icon: Webhook, permission: 'webhook.view' },
+      { path: '/webhook-channels', label: 'ui.sidebar.webhookChannels', icon: Plug, permission: 'webhook.channel.view' },
+      { path: '/integrations', label: 'ui.sidebar.integrations', icon: Plug, permission: 'integration.view' },
     ],
   },
   {

@@ -33,3 +33,10 @@ export async function revokeShareLink(token: string): Promise<void> {
 export async function findShareLinksByFileId(fileId: string): Promise<ShareLinkRecord[]> {
   return prisma.fileShareLink.findMany({ where: { fileId }, orderBy: { createdAt: 'desc' } });
 }
+
+export async function revokeAllByFileId(fileId: string): Promise<void> {
+  await prisma.fileShareLink.updateMany({
+    where: { fileId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}

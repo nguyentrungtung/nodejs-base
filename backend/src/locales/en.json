@@ -54,6 +54,7 @@
   "ui": {
     "sidebar": {
       "dashboard": "Dashboard",
+      "reports": "Reports",
       "media": "Media",
       "audit": "Audit Log",
       "settings": "Settings",

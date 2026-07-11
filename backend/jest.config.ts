@@ -27,12 +27,20 @@ const config: Config = {
     },
   },
   transform: {
-    '^.+\\.ts$': ['ts-jest', {
+    '^.+\\.(ts|js)$': ['ts-jest', {
       tsconfig: {
         strict: true,
       },
+      // Type-checking is performed by `tsc --noEmit` in CI, not during test runs.
+      // Disabling diagnostics prevents pre-existing TS errors in non-test files from
+      // causing safeRegister to silently swallow exceptions and skip route registration.
+      diagnostics: false,
     }],
   },
+  // Allow ts-jest to transform ESM-only packages that use `export` syntax
+  transformIgnorePatterns: [
+    '/node_modules/(?!(@scure|@otplib|@noble|otplib)/)',
+  ],
   testTimeout: 30000,
 };
 

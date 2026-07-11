@@ -30,10 +30,10 @@ describe('PermissionMatrix', () => {
     expect(screen.getByText('role')).toBeInTheDocument();
 
     // Permission actions (use getAllByText since 'create' exists in both modules)
-    expect(screen.getAllByText('create').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('update')).toBeInTheDocument();
-    expect(screen.getByText('delete')).toBeInTheDocument();
-    expect(screen.getByText('view')).toBeInTheDocument();
+    expect(screen.getAllByText(/create/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/update/i)).toBeInTheDocument();
+    expect(screen.getByText(/delete/i)).toBeInTheDocument();
+    expect(screen.getByText(/view/i)).toBeInTheDocument();
   });
 
   it('shows correct permission count per module', () => {

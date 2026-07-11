@@ -1,5 +1,5 @@
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { nanoid } from 'nanoid';
 import { config } from '../../config/env.config';
 
 export interface JwtPayload {
@@ -26,7 +26,7 @@ function getPublicKey(): Buffer {
 }
 
 export function signAccessToken(payload: Omit<JwtPayload, 'jti'>): string {
-  const jti = nanoid();
+  const jti = crypto.randomBytes(16).toString('hex');
   return jwt.sign({ ...payload, jti }, getPrivateKey(), {
     algorithm: 'RS256',
     expiresIn: config.jwt.accessTokenExpiry as jwt.SignOptions['expiresIn'],
@@ -34,7 +34,7 @@ export function signAccessToken(payload: Omit<JwtPayload, 'jti'>): string {
 }
 
 export function signRefreshToken(payload: Omit<JwtPayload, 'jti'>): { token: string; jti: string } {
-  const jti = nanoid();
+  const jti = crypto.randomBytes(16).toString('hex');
   const token = jwt.sign({ ...payload, jti }, getPrivateKey(), {
     algorithm: 'RS256',
     expiresIn: config.jwt.refreshTokenExpiry as jwt.SignOptions['expiresIn'],

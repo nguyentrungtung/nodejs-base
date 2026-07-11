@@ -3,7 +3,6 @@
  * Business logic for webhook endpoint management and delivery operations.
  */
 import crypto from 'node:crypto';
-import { nanoid } from 'nanoid';
 import { webhookRepository } from './webhook.repository';
 import { jobDispatcher } from '@common/queue';
 import { QUEUES } from '@common/queue/queue-registry';
@@ -51,10 +50,10 @@ export const webhookService = {
       eventTypes: dto.eventTypes,
     });
 
-    // Never expose signingSecret on update
+    // Never expose signingSecret on update — use destructuring to omit properly
+    const { signingSecret: _secret, ...safeEndpoint } = endpoint;
     return {
-      ...endpoint,
-      signingSecret: undefined,
+      ...safeEndpoint,
       subscriptions: endpoint.subscriptions.map((s) => s.eventType),
     };
   },
@@ -66,18 +65,20 @@ export const webhookService = {
 
   async listEndpoints(filters?: { isActive?: boolean }) {
     const endpoints = await webhookRepository.findAll(filters);
-    return endpoints.map((e) => ({
-      ...e,
-      signingSecret: undefined,
-      subscriptions: e.subscriptions.map((s) => s.eventType),
-    }));
+    return endpoints.map((e) => {
+      const { signingSecret: _secret, ...safeEndpoint } = e;
+      return {
+        ...safeEndpoint,
+        subscriptions: e.subscriptions.map((s) => s.eventType),
+      };
+    });
   },
 
   async getEndpointById(id: string) {
     const endpoint = await webhookRepository.findById(id);
+    const { signingSecret: _secret, ...safeEndpoint } = endpoint;
     return {
-      ...endpoint,
-      signingSecret: undefined,
+      ...safeEndpoint,
       subscriptions: endpoint.subscriptions.map((s) => s.eventType),
     };
   },
@@ -117,7 +118,7 @@ export const webhookService = {
       permanentlyFailedAt: null,
     });
 
-    const eventId = nanoid();
+    const eventId = crypto.randomBytes(16).toString('hex');
     const jobPayload: WebhookDeliverPayload = {
       deliveryAttemptId: deliveryId,
       webhookId,

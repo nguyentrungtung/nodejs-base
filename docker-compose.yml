@@ -47,7 +47,27 @@ services:
       timeout: 20s
       retries: 3
 
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - '5050:80'
+    depends_on:
+      - db
+
+  redisinsight:
+    image: redis/redisinsight:latest
+    ports:
+      - '8001:8001'
+    volumes:
+      - redisinsight_data:/data
+    depends_on:
+      - redis
+
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  redisinsight_data:

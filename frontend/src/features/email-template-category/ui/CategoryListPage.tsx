@@ -48,9 +48,9 @@ export function CategoryListPage() {
       ) : categories.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t('ui.emailTemplates.categories.empty')}</p>
       ) : (
-        <div className="divide-y border rounded-lg overflow-hidden">
+        <div className="divide-y border rounded-lg overflow-hidden bg-card">
           {categories.map((cat) => (
-            <div key={cat.id} className="flex items-center justify-between px-4 py-3 bg-white hover:bg-gray-50">
+            <div key={cat.id} className="flex items-center justify-between px-4 py-3 hover:bg-muted/50 transition-colors">
               <div>
                 <p className="font-medium text-sm">{cat.name}</p>
                 {cat.description && (

@@ -153,11 +153,34 @@ export async function upsertNotificationSetting(
 export async function findAllEnabledNotificationSettings(): Promise<
   Array<{ userId: string; advanceDays: number }>
 > {
-  const rows = await prisma.eventNotificationSetting.findMany({
+  // Users with explicit enabled settings
+  const explicit = await prisma.eventNotificationSetting.findMany({
     where: { isEnabled: true },
     select: { userId: true, advanceDays: true },
   });
-  return rows;
+
+  // Users with events but no settings row → treat as default-enabled (advanceDays=3)
+  const explicitIds = explicit.map((r) => r.userId);
+  const defaultUsers = await prisma.event.findMany({
+    where: {
+      deletedAt: null,
+      ...(explicitIds.length > 0 ? { userId: { notIn: explicitIds } } : {}),
+    },
+    distinct: ['userId'],
+    select: { userId: true },
+  });
+
+  const defaults = defaultUsers.map((r) => ({ userId: r.userId, advanceDays: 3 }));
+  return [...explicit, ...defaults];
+}
+
+export async function countEventsInRange(fromDate: Date, toDate: Date): Promise<number> {
+  return prisma.event.count({
+    where: {
+      deletedAt: null,
+      eventDate: { gte: fromDate, lte: toDate },
+    },
+  });
 }
 
 export async function findUpcomingEvents(
@@ -187,7 +210,18 @@ export async function upsertEventNotification(data: {
   eventId: string;
   triggerType: string;
   triggeredAt: Date;
-}): Promise<void> {
+}): Promise<{ created: boolean }> {
+  const existing = await prisma.eventNotification.findUnique({
+    where: {
+      eventId_userId_triggerType: {
+        eventId: data.eventId,
+        userId: data.userId,
+        triggerType: data.triggerType,
+      },
+    },
+    select: { id: true },
+  });
+
   await prisma.eventNotification.upsert({
     where: {
       eventId_userId_triggerType: {
@@ -205,6 +239,8 @@ export async function upsertEventNotification(data: {
       status: EventNotificationStatus.PENDING,
     },
   });
+
+  return { created: !existing };
 }
 
 // ── Notification CRUD ─────────────────────────────────────────────────────────
@@ -283,6 +319,10 @@ export async function dismissNotification(id: string, userId: string): Promise<v
     data: { status: EventNotificationStatus.DISMISSED, dismissedAt: new Date() },
   });
   if (result.count === 0) throw new Error('NOTIFICATION_NOT_FOUND');
+}
+
+export async function deletePendingNotificationsForEvent(eventId: string): Promise<void> {
+  await prisma.eventNotification.deleteMany({ where: { eventId } });
 }
 
 export async function deletePendingForPastEvents(userId: string): Promise<void> {

@@ -74,9 +74,35 @@ jest.mock('@common/utils/code-generator.util', () => ({
   generateToken: (n: number) => mockGenerateToken(n),
 }));
 
-jest.mock('@common/logger/logger', () => ({ logger: { error: jest.fn() } }));
+jest.mock('@common/logger/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() } }));
 
 jest.mock('@modules/mail/mail.jobs', () => ({ MAIL_QUEUE: 'mail' }));
+
+const mockGetSecurityPolicy = jest.fn().mockResolvedValue({
+  require2fa: false,
+  lockoutEnabled: true,
+  lockoutThreshold: 5,
+  lockoutDurationMin: 15,
+  passwordMinLength: 8,
+  passwordRequireUpper: false,
+  passwordRequireNumber: false,
+  passwordRequireSpecial: false,
+  maxSessionsPerUser: 10,
+});
+jest.mock('@modules/settings/index', () => ({
+  getSecurityPolicy: (...args: unknown[]) => mockGetSecurityPolicy(...args),
+}));
+
+const mockTotpRecordAndCheckLockout = jest.fn().mockResolvedValue(undefined);
+const mockTotpGetStatus = jest.fn().mockResolvedValue({ enabled: false });
+const mockTotpCreateMfaChallenge = jest.fn();
+jest.mock('@modules/auth/totp/totp.service', () => ({
+  totpService: {
+    recordAndCheckLockout: (...args: unknown[]) => mockTotpRecordAndCheckLockout(...args),
+    getStatus: (...args: unknown[]) => mockTotpGetStatus(...args),
+    createMfaChallenge: (...args: unknown[]) => mockTotpCreateMfaChallenge(...args),
+  },
+}));
 
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
@@ -215,6 +241,7 @@ describe('AuthService', () => {
 
     it('returns TokenPair on valid credentials', async () => {
       mockFindUserByEmail.mockResolvedValue(MOCK_USER);
+      mockGetUserById.mockResolvedValue(MOCK_USER);
       mockVerifyPassword.mockResolvedValue(true);
       mockUpdateUser.mockResolvedValue(MOCK_USER);
       mockAuthRepo.createRefreshToken.mockResolvedValue(undefined);

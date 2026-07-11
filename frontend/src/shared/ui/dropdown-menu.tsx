@@ -22,7 +22,7 @@ export function DropdownMenuContent({
         align={align}
         onClick={onClick}
         className={clsx(
-          'z-50 min-w-[140px] rounded-md border bg-white p-1 shadow-md animate-in fade-in-0 zoom-in-95',
+          'z-50 min-w-[140px] rounded-md border bg-popover text-popover-foreground p-1 shadow-md animate-in fade-in-0 zoom-in-95',
           className,
         )}
         sideOffset={4}
@@ -47,7 +47,7 @@ export function DropdownMenuItem({
   return (
     <RadixDropdown.Item
       className={clsx(
-        'flex items-center rounded-sm px-2 py-1.5 text-sm cursor-pointer select-none outline-none hover:bg-gray-100 focus:bg-gray-100',
+        'flex items-center rounded-sm px-2 py-1.5 text-sm cursor-pointer select-none outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground',
         className,
       )}
       onClick={onClick}
@@ -59,5 +59,5 @@ export function DropdownMenuItem({
 }
 
 export function DropdownMenuSeparator({ className }: { className?: string }) {
-  return <RadixDropdown.Separator className={clsx('my-1 h-px bg-gray-200', className)} />;
+  return <RadixDropdown.Separator className={clsx('my-1 h-px bg-border', className)} />;
 }

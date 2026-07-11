@@ -20,6 +20,16 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
+vi.mock('@entities/settings/settings.api', () => ({
+  usePublicSettings: () => ({
+    data: {
+      'oauth.google.enabled': true,
+      'oauth.facebook.enabled': true,
+    },
+    isLoading: false,
+  }),
+}));
+
 // Stub shared UI components to avoid deep dependency chains
 vi.mock('@shared/ui/button', () => ({
   Button: ({ children, asChild, ...props }: { children: React.ReactNode; asChild?: boolean; [k: string]: unknown }) => {
@@ -63,13 +73,13 @@ describe('LoginPage — social login buttons', () => {
     renderLoginPage('?error=oauth_failed');
 
     await waitFor(() => {
-      expect(screen.getByText(/social login failed/i)).toBeInTheDocument();
+      expect(screen.getByText(/đăng nhập mạng xã hội thất bại/i)).toBeInTheDocument();
     });
   });
 
   it('does not show oauth error message when no error query param', () => {
     renderLoginPage();
-    expect(screen.queryByText(/social login failed/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/đăng nhập mạng xã hội thất bại/i)).not.toBeInTheDocument();
   });
 
   it('renders email and password fields', () => {

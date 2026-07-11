@@ -45,7 +45,7 @@ export const authenticatedRateLimit = rateLimit({
   max: config.rateLimit.authenticated.max,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => (req.user?.sub ?? req.ip ?? 'anonymous'),
+  keyGenerator: (req) => ((req.user as { sub?: string } | undefined)?.sub ?? req.ip ?? 'anonymous'),
   store: createStore('api'),
   handler: (_req, res, _next, options) => {
     res.status(options.statusCode).json(

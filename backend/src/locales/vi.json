@@ -54,6 +54,7 @@
   "ui": {
     "sidebar": {
       "dashboard": "Bảng điều khiển",
+      "reports": "Báo cáo",
       "media": "Phương tiện",
       "audit": "Nhật ký hệ thống",
       "settings": "Cài đặt",

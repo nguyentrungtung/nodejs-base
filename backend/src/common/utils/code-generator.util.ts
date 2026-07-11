@@ -1,20 +1,21 @@
-import { nanoid, customAlphabet } from 'nanoid';
+import crypto from 'node:crypto';
 
-const numericAlphabet = customAlphabet('0123456789', 6);
-const alphanumericAlphabet = customAlphabet('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 8);
+const ALPHANUMERIC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 export function generateId(size = 21): string {
-  return nanoid(size);
+  return crypto.randomBytes(Math.ceil(size * 0.75)).toString('base64url').slice(0, size);
 }
 
 export function generateNumericCode(length = 6): string {
-  return numericAlphabet(length);
+  const max = Math.pow(10, length);
+  return crypto.randomInt(0, max).toString().padStart(length, '0');
 }
 
 export function generateAlphanumericCode(length = 8): string {
-  return alphanumericAlphabet(length);
+  const bytes = crypto.randomBytes(length);
+  return Array.from(bytes, (b) => ALPHANUMERIC[b % ALPHANUMERIC.length]).join('');
 }
 
 export function generateToken(length = 32): string {
-  return nanoid(length);
+  return crypto.randomBytes(Math.ceil(length / 2)).toString('hex').slice(0, length);
 }

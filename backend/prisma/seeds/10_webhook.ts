@@ -60,5 +60,25 @@ export async function seedWebhook() {
     }
   }
 
+  // Upsert cleanup scheduled job
+  await prisma.scheduledJob.upsert({
+    where: { name: 'webhook.cleanup-deliveries' },
+    update: {
+      cronExpression: '0 2 * * *', // 02:00 nightly
+      enabled: true,
+      description: 'Soft-delete webhook delivery attempts older than 30 days',
+    },
+    create: {
+      name: 'webhook.cleanup-deliveries',
+      displayName: 'Webhook Delivery Cleanup',
+      cronExpression: '0 2 * * *',
+      queueName: 'low',
+      jobName: 'webhook.cleanup-deliveries',
+      jobData: {},
+      enabled: true,
+      description: 'Soft-delete webhook delivery attempts older than 30 days',
+    },
+  });
+
   console.log(`✅ Seeded ${PERMISSIONS.length} permissions and ${EVENT_CATALOG.length} event catalog entries`);
 }

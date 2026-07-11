@@ -41,7 +41,10 @@ export interface ScheduledJobRecord {
   cronExpression: string;
   queueName: string;
   jobName: string;
+  jobData: Record<string, unknown>;
+  maxAttempts: number;
   enabled: boolean;
+  isSystem: boolean;
   description: string | null;
   lastRunAt: string | null;
   lastRunSuccess: boolean | null;
@@ -49,6 +52,31 @@ export interface ScheduledJobRecord {
   nextRunAt: string | null;
   createdAt: string;
   updatedAt: string;
+  createdBy: string | null;
+  updatedBy: string | null;
+}
+
+export interface JobExecutionLog {
+  id: string;
+  scheduledJobId: string;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  success: boolean;
+  errorMessage: string | null;
+  triggeredBy: string;
+  createdAt: string;
+}
+
+export interface CreateScheduledJobDto {
+  name: string;
+  displayName: string;
+  jobName: string;
+  queueName: string;
+  cronExpression: string;
+  maxAttempts?: number;
+  description?: string;
+  jobData?: Record<string, unknown>;
 }
 
 export interface ListJobsParams {

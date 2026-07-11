@@ -51,7 +51,7 @@ async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
   fireEvent.change(screen.getByPlaceholderText('user@example.com'), {
     target: { value: 'test@example.com' },
   });
-  await user.type(screen.getByPlaceholderText('username (tùy chọn)'), 'testuser');
+  await user.type(screen.getByPlaceholderText(/username \(tùy chọn\)/i), 'testuser');
   const form = document.querySelector('form')!;
   const pwInput = form.querySelector('input[type="password"]') as HTMLInputElement;
   await user.type(pwInput, 'SecurePass@123');

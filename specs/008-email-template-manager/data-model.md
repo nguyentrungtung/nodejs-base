@@ -66,13 +66,13 @@ The main entity. Stores the template name, subject, body HTML, layout, and metad
 | `id` | `UUID` | PK, default gen_random_uuid() | |
 | `name` | `VARCHAR(200)` | NOT NULL, UNIQUE | human-readable name |
 | `slug` | `VARCHAR(200)` | NOT NULL, UNIQUE | auto-generated, used for programmatic lookup |
-| `category_id` | `UUID` | FK → tbl_email_template_categories, NOT NULL | |
+| `category_id` | `UUID` | Logical Link → tbl_email_template_categories (relationMode = 'prisma'), NOT NULL | |
 | `subject` | `VARCHAR(500)` | NOT NULL | may contain `{{param}}` tokens |
 | `body_html` | `TEXT` | NOT NULL | full HTML, may contain `{{param}}` tokens and inline images |
 | `layout_type` | `VARCHAR(20)` | NOT NULL, default 'container' | `full` \| `container` |
 | `is_active` | `BOOLEAN` | NOT NULL, default true | soft enable/disable without deletion |
-| `created_by` | `UUID` | FK → tbl_users, nullable | |
-| `updated_by` | `UUID` | FK → tbl_users, nullable | |
+| `created_by` | `UUID` | Logical Link → tbl_users (relationMode = 'prisma'), nullable | |
+| `updated_by` | `UUID` | Logical Link → tbl_users (relationMode = 'prisma'), nullable | |
 | `deleted_at` | `TIMESTAMPTZ` | nullable | soft delete |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, default NOW() | |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, default NOW() | |
@@ -123,7 +123,7 @@ Documents each detected `{{param_name}}` within a template. Auto-synced on templ
 | Column | Type | Constraints | Notes |
 |--------|------|-------------|-------|
 | `id` | `UUID` | PK, default gen_random_uuid() | |
-| `template_id` | `UUID` | FK → tbl_email_templates ON DELETE CASCADE, NOT NULL | |
+| `template_id` | `UUID` | Logical Link → tbl_email_templates (relationMode = 'prisma'), NOT NULL | |
 | `param_key` | `VARCHAR(100)` | NOT NULL | e.g. `full_name`, `salary_amount` |
 | `label` | `VARCHAR(200)` | NOT NULL | e.g. "Họ và tên" |
 | `description` | `TEXT` | nullable | "The recipient's full name" |

@@ -18,7 +18,7 @@ Build a fully modular **Email Template Manager** that allows super-admins and pe
 
 **Primary Dependencies**:
 - Backend: Express 4, Prisma ORM, Zod validation, mitt event bus, BullMQ (inherited)
-- Frontend (new): `@tiptap/react`, `@tiptap/starter-kit`, `@tiptap/extension-image`, `@tiptap/extension-link`, `@tiptap/extension-underline`, `@tiptap/extension-text-style`, `@tiptap/extension-color`, `@tiptap/extension-placeholder`
+- Frontend (new): `SimpleHtmlEditor` (custom `contentEditable` toolbar — no TipTap dependency; lives at `features/email-template/ui/SimpleHtmlEditor.tsx`)
 - Frontend (existing): TanStack Query v5, React Hook Form + Zod, shadcn/ui, Axios
 
 **Storage**: PostgreSQL (3 new tables) + Redis (cache, existing)
@@ -162,7 +162,7 @@ frontend/src/widgets/Sidebar.tsx       # Add "Email Templates" nav link (guarded
 5. **Soft delete only**: DELETE endpoint sets `deleted_at`; no hard deletes.
 6. **TipTap must not be imported in non-frontend packages**: it's a browser-only library.
 7. **Param detection regex**: `/\{\{([a-z][a-z0-9_]*)\}\}/g` — only snake_case keys with lowercase start.
-8. **Image in email**: TipTap Image extension supports both URL and base64 `src`. No server-side image upload specific to this module; reuse existing storage module for URL-based images.
+8. **Image in email**: Use `MediaPickerDialog` from `@shared/ui/MediaPickerDialog` — a shared component with 3 tabs: (1) browse existing media library (`GET /api/v1/files?category=image`), (2) upload new file (`POST /api/v1/files/upload`), (3) paste external URL. This module MUST NOT define its own upload endpoint or duplicate upload logic. The picker's `onSelect(url: string)` callback receives the resolved public URL which is inserted into the editor via `document.execCommand('insertImage', false, url)`.
 9. **Preview iframe**: `sandbox="allow-same-origin"` — no scripts, no navigation. `srcdoc` attribute with DOMPurify-sanitized HTML.
 10. **Layout wrapper HTML**: `container` layout wraps body in `<div style="max-width:600px;margin:0 auto;padding:0 24px">`.
 

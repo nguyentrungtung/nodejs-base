@@ -9,6 +9,8 @@ import { seed07EventCalendar } from './seeds/07_event_calendar';
 import { seed08EmailTemplateCategories } from './seeds/08_email_template_categories';
 import { seed09Queue } from './seeds/09_queue';
 import { seedWebhook } from './seeds/10_webhook';
+import { seed11Notification } from './seeds/11_notification';
+import { seed12Security } from './seeds/12_security';
 
 const prisma = new PrismaClient();
 
@@ -23,6 +25,8 @@ async function main() {
   await seed08EmailTemplateCategories();
   await seed09Queue();
   await seedWebhook();
+  await seed11Notification();
+  await seed12Security();
   console.log('Database seeded successfully.');
 }
 

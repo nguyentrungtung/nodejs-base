@@ -2,6 +2,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bold, Italic, Underline, Link, Image, List, ListOrdered, Code } from 'lucide-react';
 import { Button } from '@shared/ui/button';
+import { MediaPickerDialog } from '@shared/ui/MediaPickerDialog';
 import { clsx } from 'clsx';
 
 interface Props {
@@ -15,7 +16,9 @@ export function SimpleHtmlEditor({ value, onChange }: Props) {
   const { t } = useTranslation();
   const editorRef = useRef<HTMLDivElement>(null);
   const lastValueRef = useRef(value);
+  const savedRangeRef = useRef<Range | null>(null);
   const [mode, setMode] = useState<Mode>('visual');
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // Sync external value changes into the DOM (e.g. form reset when edit template loads)
   useEffect(() => {
@@ -52,9 +55,25 @@ export function SimpleHtmlEditor({ value, onChange }: Props) {
   };
 
   const handleImage = () => {
-    const url = prompt(t('ui.emailTemplates.editor.enterImageUrl'));
-    if (url) exec('insertImage', url);
+    const sel = window.getSelection();
+    savedRangeRef.current =
+      sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+    setPickerOpen(true);
   };
+
+  const handleImagePicked = useCallback(
+    (url: string) => {
+      editorRef.current?.focus();
+      const sel = window.getSelection();
+      if (savedRangeRef.current && sel) {
+        sel.removeAllRanges();
+        sel.addRange(savedRangeRef.current);
+      }
+      exec('insertImage', url);
+      setPickerOpen(false);
+    },
+    [exec],
+  );
 
   const handleInsertParam = () => {
     const key = prompt(t('ui.emailTemplates.editor.enterParamKey'));
@@ -78,6 +97,12 @@ export function SimpleHtmlEditor({ value, onChange }: Props) {
   };
 
   return (
+    <>
+    <MediaPickerDialog
+      open={pickerOpen}
+      onClose={() => setPickerOpen(false)}
+      onSelect={handleImagePicked}
+    />
     <div className="border rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-0.5 px-2 py-1.5 border-b bg-muted/40">
@@ -123,7 +148,7 @@ export function SimpleHtmlEditor({ value, onChange }: Props) {
               'flex items-center gap-1 h-7 px-2 rounded text-xs font-medium border transition-colors',
               mode === 'source'
                 ? 'bg-primary text-primary-foreground border-transparent'
-                : 'bg-white text-muted-foreground border-border hover:bg-muted',
+                : 'bg-background text-muted-foreground border-border hover:bg-muted',
             )}
           >
             <Code size={12} />
@@ -157,6 +182,7 @@ export function SimpleHtmlEditor({ value, onChange }: Props) {
         />
       )}
     </div>
+    </>
   );
 }
 

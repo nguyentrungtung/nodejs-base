@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { hashPassword, verifyPassword, sha256 } from '../../common/utils/hash.util';
 import { signAccessToken, signRefreshToken, getTokenRemainingSeconds } from '../../common/utils/jwt.util';
@@ -11,13 +12,23 @@ import {
   ConflictException,
   UnauthorizedException,
   UnprocessableException,
+  LockedException,
 } from '../../common/exception';
 import { jobDispatcher } from '../../common/queue';
 import { eventBus } from '../../common/events';
 import { authRepository } from './auth.repository';
+import { totpService } from './totp/totp.service';
 import { MAIL_QUEUE } from '../mail/mail.jobs';
-import { TokenPair, RegisterResult, OAuthProviderName, OAuthProfile } from './auth.types';
-import type { RegisterDto, LoginDto, RefreshDto, ForgotPasswordDto, ResetPasswordDto, VerifyEmailDto } from './auth.schema';
+import { TokenPair, RegisterResult, OAuthProviderName, OAuthProfile, LoginResult, MfaChallengeResponse, MfaSetupRequiredResponse } from './auth.types';
+import type { RegisterDto, LoginDto, RefreshDto, ForgotPasswordDto, ResetPasswordDto, VerifyEmailDto, Verify2faDto } from './auth.schema';
+
+function getSettingsModule() {
+  return require('../settings/index') as typeof import('../settings/index');
+}
+
+function getPasswordPolicyUtil() {
+  return require('../../common/utils/password-policy.util') as typeof import('../../common/utils/password-policy.util');
+}
 
 // Lazy import to avoid circular dependency — user module index
 function getUserModule() {
@@ -39,6 +50,20 @@ function getRbacModule() {
 export const authService = {
   async register(dto: RegisterDto, options?: { baseUrl?: string }): Promise<RegisterResult> {
     const { createUser } = getUserModule();
+
+    // Enforce dynamic password policy from security settings
+    const { getSecurityPolicy } = getSettingsModule();
+    const { validatePassword } = getPasswordPolicyUtil();
+    const secPolicy = await getSecurityPolicy();
+    const violations = validatePassword(dto.password, {
+      minLength: secPolicy.passwordMinLength,
+      requireUpper: secPolicy.passwordRequireUpper,
+      requireNumber: secPolicy.passwordRequireNumber,
+      requireSpecial: secPolicy.passwordRequireSpecial,
+    });
+    if (violations.length > 0) {
+      throw new UnprocessableException('Password does not meet security requirements', { violations });
+    }
 
     const passwordHash = await hashPassword(dto.password);
 
@@ -92,7 +117,7 @@ export const authService = {
     };
   },
 
-  async login(dto: LoginDto, meta?: { ipAddress?: string; deviceInfo?: string }): Promise<TokenPair> {
+  async login(dto: LoginDto, meta?: { ipAddress?: string; deviceInfo?: string }): Promise<LoginResult> {
     const { getUserPermissions } = getRbacModule();
     const { findUserByEmail, updateUser } = getUserModule();
 
@@ -100,6 +125,15 @@ export const authService = {
 
     if (!user) {
       throw new UnauthorizedException('Invalid credentials', { code: ErrorCode.INVALID_CREDENTIALS });
+    }
+
+    // Check account lock before processing password
+    const lockedUntil = (user as unknown as { lockedUntil?: Date | null }).lockedUntil;
+    if (lockedUntil && lockedUntil > new Date()) {
+      throw new LockedException('Account is temporarily locked due to too many failed login attempts', {
+        code: ErrorCode.ACCOUNT_LOCKED,
+        lockedUntil: lockedUntil.toISOString(),
+      });
     }
 
     if (!user.passwordHash) {
@@ -115,6 +149,8 @@ export const authService = {
       } catch (auditErr) {
         require('../../common/logger/logger').logger.error({ err: auditErr }, 'Audit log failed');
       }
+      // Record failed attempt and check lockout
+      await totpService.recordAndCheckLockout(user.id, meta?.ipAddress ?? '0.0.0.0', false);
       throw new UnauthorizedException('Invalid credentials', { code: ErrorCode.INVALID_CREDENTIALS });
     }
 
@@ -132,28 +168,62 @@ export const authService = {
       throw new UnauthorizedException('Account is banned', { code: ErrorCode.ACCOUNT_BANNED });
     }
 
-    // Load permissions
-    const permissions = await getUserPermissions(user.id);
+    // Password is valid — clear lockout and record success
+    await totpService.recordAndCheckLockout(user.id, meta?.ipAddress ?? '0.0.0.0', true);
 
-    // Sign tokens
-    const payload = { sub: user.id, email: user.email, permissions };
+    // Check if 2FA is enabled
+    const totpStatus = await totpService.getStatus(user.id);
+    if (totpStatus.enabled) {
+      const challengeToken = await totpService.createMfaChallenge(user.id);
+      const response: MfaChallengeResponse = { mfaRequired: true, challengeToken };
+      return response;
+    }
+
+    // Enforce require_2fa policy
+    const { getSecurityPolicy: getLoginPolicy } = getSettingsModule();
+    const loginPolicy = await getLoginPolicy();
+    if (loginPolicy.require2fa) {
+      const setupToken = randomUUID();
+      await redis.set(`totp:forced_setup:${setupToken}`, JSON.stringify({ userId: user.id, email: user.email }), 'EX', 600);
+      return { requires2faSetup: true as const, setupToken, message: 'Two-factor authentication is required by your organization. Please set it up to continue.' };
+    }
+
+    return authService._issueTokenPair(user.id, user.email, meta);
+  },
+
+  async completeMfaLogin(dto: Verify2faDto, meta?: { ipAddress?: string; deviceInfo?: string }): Promise<TokenPair> {
+    const userId = await totpService.verifyMfaChallenge(dto.challengeToken, dto.totpCode);
+    return authService._issueTokenPair(userId, undefined, meta);
+  },
+
+  async _issueTokenPair(
+    userId: string,
+    email?: string,
+    meta?: { ipAddress?: string; deviceInfo?: string }
+  ): Promise<TokenPair> {
+    const { getUserPermissions } = getRbacModule();
+    const { getUserById, updateUser } = getUserModule();
+
+    const user = await getUserById(userId);
+    if (!user) throw new UnauthorizedException('User not found', { code: ErrorCode.USER_NOT_FOUND });
+
+    const permissions = await getUserPermissions(userId);
+    const payload = { sub: userId, email: user.email, permissions };
     const accessToken = signAccessToken(payload);
     const { token: refreshToken, jti: _jti } = signRefreshToken(payload);
     const tokenHash = sha256(refreshToken);
 
-    // Store refresh token
     await authRepository.createRefreshToken({
-      userId: user.id,
+      userId,
       tokenHash,
       ipAddress: meta?.ipAddress,
       deviceInfo: meta?.deviceInfo,
     });
 
-    // Update last login
-    await updateUser(user.id, { lastLoginAt: new Date() });
+    await updateUser(userId, { lastLoginAt: new Date() });
 
     try {
-      await require('../audit/index').auditLog('auth.login_success', { actorId: user.id, actorEmail: user.email, entityType: 'User', entityId: user.id });
+      await require('../audit/index').auditLog('auth.login_success', { actorId: userId, actorEmail: user.email, entityType: 'User', entityId: userId });
     } catch (auditErr) {
       require('../../common/logger/logger').logger.error({ err: auditErr }, 'Audit log failed');
     }
@@ -315,6 +385,20 @@ export const authService = {
       throw new UnprocessableException('Invalid or expired password reset token', {
         code: ErrorCode.TOKEN_EXPIRED,
       });
+    }
+
+    // Enforce dynamic password policy
+    const { getSecurityPolicy: getPolicy } = getSettingsModule();
+    const { validatePassword: validatePwd } = getPasswordPolicyUtil();
+    const resetPolicy = await getPolicy();
+    const resetViolations = validatePwd(dto.newPassword, {
+      minLength: resetPolicy.passwordMinLength,
+      requireUpper: resetPolicy.passwordRequireUpper,
+      requireNumber: resetPolicy.passwordRequireNumber,
+      requireSpecial: resetPolicy.passwordRequireSpecial,
+    });
+    if (resetViolations.length > 0) {
+      throw new UnprocessableException('Password does not meet security requirements', { violations: resetViolations });
     }
 
     const passwordHash = await hashPassword(dto.newPassword);

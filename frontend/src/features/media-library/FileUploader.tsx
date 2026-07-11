@@ -6,7 +6,9 @@ import { Progress } from '@shared/ui/progress';
 import { apiClient } from '@shared/api/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import axios from 'axios';
 import type { FileMeta } from '@entities/file/file.types';
+import { useUploadConfig } from '@entities/file/file.api';
 
 const ALLOWED_MIME = new Set([
   'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml',
@@ -43,6 +45,7 @@ export function FileUploader({ folderId, onComplete, onClose }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
   const { t } = useTranslation();
+  const { data: uploadConfig } = useUploadConfig();
 
   function validate(file: File): string | null {
     if (!ALLOWED_MIME.has(file.type)) return t('ui.media.unsupportedFormat', '"{{name}}": Định dạng không được hỗ trợ', { name: file.name });
@@ -65,34 +68,67 @@ export function FileUploader({ folderId, onComplete, onClose }: Props) {
     uploadAll(valid);
   }
 
+  async function uploadSingleMultipart(item: FileItem): Promise<FileMeta> {
+    const fd = new FormData();
+    fd.append('file', item.file);
+    if (folderId) fd.append('folderId', folderId);
+    const res = await apiClient.post<{ success: boolean; data: FileMeta }>(
+      '/api/v1/files/upload',
+      fd,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (e) => {
+          const pct = e.total ? Math.round((e.loaded / e.total) * 100) : 0;
+          setItems((prev) => prev.map((i) => i.file === item.file ? { ...i, progress: pct } : i));
+        },
+      }
+    );
+    return res.data.data;
+  }
+
+  async function uploadSinglePresigned(item: FileItem): Promise<FileMeta> {
+    // Phase 1: get presigned PUT URL from backend
+    const presignRes = await apiClient.post<{
+      success: boolean;
+      data: { uploadUrl: string; key: string; publicUrl: string | null; provider: string; expiresAt: string };
+    }>('/api/v1/files/presign-upload', {
+      originalName: item.file.name,
+      mimeType: item.file.type,
+      sizeBytes: item.file.size,
+      folderId: folderId ?? null,
+    });
+
+    const { uploadUrl, key, publicUrl, provider } = presignRes.data.data;
+
+    // Phase 2: PUT file directly to S3/GCS (no auth header — URL is pre-signed)
+    await axios.put(uploadUrl, item.file, {
+      headers: { 'Content-Type': item.file.type },
+      onUploadProgress: (e) => {
+        const pct = e.total ? Math.round((e.loaded / e.total) * 100) : 0;
+        setItems((prev) => prev.map((i) => i.file === item.file ? { ...i, progress: pct } : i));
+      },
+    });
+
+    // Phase 3: confirm with backend to create the DB record
+    const confirmRes = await apiClient.post<{ success: boolean; data: FileMeta }>(
+      '/api/v1/files/confirm-upload',
+      { key, originalName: item.file.name, mimeType: item.file.type, sizeBytes: item.file.size, folderId: folderId ?? null, provider, publicUrl }
+    );
+    return confirmRes.data.data;
+  }
+
   async function uploadAll(newItems: FileItem[]) {
+    const usePresigned = uploadConfig?.method === 'presigned';
     const results: FileMeta[] = [];
     await Promise.all(
       newItems.map(async (item) => {
-        setItems((prev) =>
-          prev.map((i) => i.file === item.file ? { ...i, status: 'uploading' } : i)
-        );
+        setItems((prev) => prev.map((i) => i.file === item.file ? { ...i, status: 'uploading' } : i));
         try {
-          const fd = new FormData();
-          fd.append('file', item.file);
-          if (folderId) fd.append('folderId', folderId);
-          const res = await apiClient.post<{ success: boolean; data: FileMeta }>(
-            '/api/v1/files/upload',
-            fd,
-            {
-              headers: { 'Content-Type': 'multipart/form-data' },
-              onUploadProgress: (e) => {
-                const pct = e.total ? Math.round((e.loaded / e.total) * 100) : 0;
-                setItems((prev) =>
-                  prev.map((i) => i.file === item.file ? { ...i, progress: pct } : i)
-                );
-              },
-            }
-          );
-          results.push(res.data.data);
-          setItems((prev) =>
-            prev.map((i) => i.file === item.file ? { ...i, status: 'done', progress: 100 } : i)
-          );
+          const result = usePresigned
+            ? await uploadSinglePresigned(item)
+            : await uploadSingleMultipart(item);
+          results.push(result);
+          setItems((prev) => prev.map((i) => i.file === item.file ? { ...i, status: 'done', progress: 100 } : i));
         } catch {
           setItems((prev) =>
             prev.map((i) =>

@@ -7,14 +7,20 @@ import { GcsFileStorageAdapter } from './adapters/gcs.adapter';
 import { FileStorage } from './storage.types';
 import { config } from '@config/env.config';
 
-const ADAPTER_CACHE_TTL_MS = 60_000;
+// Redis key holding the current config version (timestamp string).
+// All app instances share this — when it changes, every instance rebuilds on next request.
+const STORAGE_CONFIG_VERSION_KEY = 'storage:config-version';
 
+// Adapter SDK instances live in RAM (not serializable to Redis).
+// Redis governs WHEN to rebuild; the instance itself stays process-local.
 let cachedAdapter: FileStorage | null = null;
-let cacheExpiresAt = 0;
+let cachedConfigVersion: string | null = null;
 
-export function invalidateStorageAdapterCache(): void {
+export async function invalidateStorageAdapterCache(): Promise<void> {
+  const version = Date.now().toString();
+  await redis.set(STORAGE_CONFIG_VERSION_KEY, version, 'EX', 3600);
   cachedAdapter = null;
-  cacheExpiresAt = 0;
+  cachedConfigVersion = null;
 }
 
 async function readStorageSetting(key: string): Promise<string> {
@@ -59,11 +65,15 @@ async function buildAdapter(): Promise<FileStorage> {
   return new LocalFileStorageAdapter(config.storage.uploadDir, config.storage.baseUrl);
 }
 
+export async function getActiveProvider(): Promise<string> {
+  return (await readStorageSetting('storage.provider')) || config.storage.provider;
+}
+
 export async function getStorageAdapter(): Promise<FileStorage> {
-  const now = Date.now();
-  if (cachedAdapter && now < cacheExpiresAt) return cachedAdapter;
+  const currentVersion = await redis.get(STORAGE_CONFIG_VERSION_KEY);
+  if (cachedAdapter && currentVersion === cachedConfigVersion) return cachedAdapter;
   cachedAdapter = await buildAdapter();
-  cacheExpiresAt = now + ADAPTER_CACHE_TTL_MS;
+  cachedConfigVersion = currentVersion;
   return cachedAdapter;
 }
 

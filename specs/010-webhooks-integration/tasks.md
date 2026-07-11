@@ -18,12 +18,12 @@
 
 **Purpose**: Scaffold the module, configure environment, add error codes and constants so all subsequent tasks have a clean starting point.
 
-- [ ] T001 Run `./scripts/scaffold/module.sh webhook` in `backend/` to generate module boilerplate (controller, service, repository, routes, schema, types, events, jobs, index)
-- [ ] T002 Run `./scripts/scaffold/seeder.sh 10_webhook` in `backend/` to generate `prisma/seeds/10_webhook.ts` stub
-- [ ] T003 [P] Add `WEBHOOK_ENCRYPTION_KEY=` to `backend/.env.example` with generation instructions comment
-- [ ] T004 [P] Add 12 error codes to `backend/src/common/constants/error-code.constant.ts`: `WEBHOOK_NOT_FOUND`, `WEBHOOK_DELIVERY_NOT_FOUND`, `WEBHOOK_CHANNEL_NOT_FOUND`, `WEBHOOK_CHANNEL_SLUG_TAKEN`, `WEBHOOK_SIGNATURE_INVALID`, `WEBHOOK_PAYLOAD_TOO_LARGE`, `WEBHOOK_RATE_LIMIT_EXCEEDED`, `WEBHOOK_IP_BLOCKED`, `WEBHOOK_DELIVERY_NOT_RESENDABLE`, `INTEGRATION_NOT_FOUND`, `INTEGRATION_CONNECTION_FAILED`, `INTEGRATION_ALREADY_CONNECTED`
-- [ ] T005 [P] Add 6 new domain event types to `backend/src/common/events/domain-events.ts`: `OrderConfirmed`, `OrderShipped`, `OrderDelivered`, `OrderCancelled`, `UserCreated`, `PaymentReceived`
-- [ ] T006 [P] Create `backend/src/modules/webhook/adapters/` directory; create `integration-adapter.ts` interface with `connect()`, `disconnect()`, `send()`, `testConnection()` methods
+- [X] T001 Run `./scripts/scaffold/module.sh webhook` in `backend/` to generate module boilerplate (controller, service, repository, routes, schema, types, events, jobs, index)
+- [X] T00x Run `./scripts/scaffold/seeder.sh 10_webhook` in `backend/` to generate `prisma/seeds/10_webhook.ts` stub
+- [X] T00x [P] Add `WEBHOOK_ENCRYPTION_KEY=` to `backend/.env.example` with generation instructions comment
+- [X] T00x [P] Add 12 error codes to `backend/src/common/constants/error-code.constant.ts`: `WEBHOOK_NOT_FOUND`, `WEBHOOK_DELIVERY_NOT_FOUND`, `WEBHOOK_CHANNEL_NOT_FOUND`, `WEBHOOK_CHANNEL_SLUG_TAKEN`, `WEBHOOK_SIGNATURE_INVALID`, `WEBHOOK_PAYLOAD_TOO_LARGE`, `WEBHOOK_RATE_LIMIT_EXCEEDED`, `WEBHOOK_IP_BLOCKED`, `WEBHOOK_DELIVERY_NOT_RESENDABLE`, `INTEGRATION_NOT_FOUND`, `INTEGRATION_CONNECTION_FAILED`, `INTEGRATION_ALREADY_CONNECTED`
+- [X] T00x [P] Add 6 new domain event types to `backend/src/common/events/domain-events.ts`: `OrderConfirmed`, `OrderShipped`, `OrderDelivered`, `OrderCancelled`, `UserCreated`, `PaymentReceived`
+- [X] T00x [P] Create `backend/src/modules/webhook/adapters/` directory; create `integration-adapter.ts` interface with `connect()`, `disconnect()`, `send()`, `testConnection()` methods
 
 **Checkpoint**: Scaffold done — module skeleton + constants + domain events in place.
 
@@ -35,11 +35,11 @@
 
 **⚠️ CRITICAL**: All user stories block on migration + seeder completion.
 
-- [ ] T007 Add 7 Prisma models to `backend/prisma/schema.prisma`: `WebhookEndpoint`, `WebhookSubscription`, `WebhookDeliveryAttempt`, `WebhookInboundChannel`, `WebhookInboundLog`, `IntegrationConnector`, `WebhookEventCatalog` (exact schema per `data-model.md`)
-- [ ] T008 Run `./scripts/scaffold/migration.sh add_webhook_tables` to generate `backend/prisma/migrations/20260702200000_add_webhook_tables/migration.sql`
-- [ ] T009 Implement `backend/prisma/seeds/10_webhook.ts`: upsert 12 permissions, 6 event catalog entries, demo webhook endpoint (disabled), demo inbound channel; all idempotent via `upsert`
-- [ ] T010 Register `seedWebhook()` call in `backend/prisma/seed.ts` after existing seeders
-- [ ] T011 Add webhook types to `backend/src/modules/webhook/webhook.types.ts`: `WebhookEndpointDto`, `DeliveryAttemptDto`, `WebhookStatus`, `DeliveryStatus`, `ConnectorType`, `InboundEventHandler`, `IntegrationAdapterConfig`
+- [X] T00x Add 7 Prisma models to `backend/prisma/schema.prisma`: `WebhookEndpoint`, `WebhookSubscription`, `WebhookDeliveryAttempt`, `WebhookInboundChannel`, `WebhookInboundLog`, `IntegrationConnector`, `WebhookEventCatalog` (exact schema per `data-model.md`)
+- [X] T00x Run `./scripts/scaffold/migration.sh add_webhook_tables` to generate `backend/prisma/migrations/20260702200000_add_webhook_tables/migration.sql`
+- [X] T00x Implement `backend/prisma/seeds/10_webhook.ts`: upsert 12 permissions, 6 event catalog entries, demo webhook endpoint (disabled), demo inbound channel; all idempotent via `upsert`
+- [X] T0xx Register `seedWebhook()` call in `backend/prisma/seed.ts` after existing seeders
+- [X] T0xx Add webhook types to `backend/src/modules/webhook/webhook.types.ts`: `WebhookEndpointDto`, `DeliveryAttemptDto`, `WebhookStatus`, `DeliveryStatus`, `ConnectorType`, `InboundEventHandler`, `IntegrationAdapterConfig`
 
 **Checkpoint**: `npx prisma migrate dev` passes. `npx prisma db seed` inserts 12 permissions and 6 event catalog entries idempotently.
 
@@ -53,16 +53,16 @@
 
 ### Implementation
 
-- [ ] T012 [US1] Implement `backend/src/modules/webhook/delivery.service.ts`: build JSON envelope `{ event, version, id (nanoid), timestamp, data }`, apply field exclusions (dot-notation strip), compute HMAC-SHA256 signature, call target URL with 5s timeout + circuit breaker (`cockatiel` per `webhookId`); return `{ statusCode, body, latencyMs }`
-- [ ] T013 [US1] Implement `backend/src/modules/webhook/webhook.repository.ts`: `findById()`, `findAll()`, `create()`, `update()`, `softDelete()`, `findSubscribersByEventType()`, `createDeliveryAttempt()`, `updateDeliveryAttempt()`, `listDeliveryAttempts()`, `findDeliveryAttemptById()`
-- [ ] T014 [US1] Implement `backend/src/modules/webhook/webhook.jobs.ts`: register `webhook.deliver` BullMQ job handler — load endpoint + payload from DB, call `deliveryService.deliver()`, update `tbl_webhook_delivery_attempts` status; if `Date.now() - firstAttemptedAt > 24h` mark `permanently_failed`, skip retry; emit in-app notification on permanent failure
-- [ ] T015 [US1] Implement `backend/src/modules/webhook/webhook.events.ts`: subscribe to 6 domain events via `eventBus`; for each event, query `findSubscribersByEventType(eventType)`, enqueue `webhook.deliver` job for each subscriber with `priority: 'high'`; pass only IDs in job payload
-- [ ] T016 [US1] Implement `backend/src/modules/webhook/webhook.service.ts`: `createEndpoint()` (generate 32-byte hex secret, store SHA-256 hash, return plaintext once), `updateEndpoint()`, `deleteEndpoint()`, `listEndpoints()`, `getEndpointById()`, `listDeliveries()`, `resendDelivery()` (re-enqueue job, reset status to `pending`)
-- [ ] T017 [US1] Implement `backend/src/modules/webhook/webhook.schema.ts`: Zod schemas for `CreateWebhookEndpointSchema` (name, targetUrl HTTPS-only, eventTypes min-1, fieldExclusions), `UpdateWebhookEndpointSchema` (all optional), `ResendDeliverySchema`
-- [ ] T018 [US1] Implement `backend/src/modules/webhook/webhook.controller.ts`: `list()`, `create()`, `getById()`, `update()`, `remove()`, `listDeliveries()`, `resendDelivery()`; thin — validate via Zod middleware, call service, format with `responseHelper`
-- [ ] T019 [US1] Implement `backend/src/modules/webhook/webhook.routes.ts`: mount all 7 outbound routes under `/api/v1/webhooks` with `requireAuth` + `requirePermission('webhook.view'|'webhook.create'|'webhook.update'|'webhook.delete'|'webhook.resend')`; add GET `/api/v1/webhook-events` guarded by `webhook.view`
-- [ ] T020 [US1] Register webhook routes + inbound handler in `backend/src/app.ts` via `safeRegister`; register `webhook.deliver` job handler in `backend/src/common/queue/worker.ts`
-- [ ] T021 [US1] Write integration tests in `backend/tests/integration/webhook.routes.test.ts`: CRUD endpoints, permission enforcement (403 on missing permission), resend flow; use Supertest + test DB
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/delivery.service.ts`: build JSON envelope `{ event, version, id (nanoid), timestamp, data }`, apply field exclusions (dot-notation strip), compute HMAC-SHA256 signature, call target URL with 5s timeout + circuit breaker (`cockatiel` per `webhookId`); return `{ statusCode, body, latencyMs }`
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/webhook.repository.ts`: `findById()`, `findAll()`, `create()`, `update()`, `softDelete()`, `findSubscribersByEventType()`, `createDeliveryAttempt()`, `updateDeliveryAttempt()`, `listDeliveryAttempts()`, `findDeliveryAttemptById()`
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/webhook.jobs.ts`: register `webhook.deliver` BullMQ job handler — load endpoint + payload from DB, call `deliveryService.deliver()`, update `tbl_webhook_delivery_attempts` status; if `Date.now() - firstAttemptedAt > 24h` mark `permanently_failed`, skip retry; emit in-app notification on permanent failure
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/webhook.events.ts`: subscribe to 6 domain events via `eventBus`; for each event, query `findSubscribersByEventType(eventType)`, enqueue `webhook.deliver` job for each subscriber with `priority: 'high'`; pass only IDs in job payload
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/webhook.service.ts`: `createEndpoint()` (generate 32-byte hex secret, store SHA-256 hash, return plaintext once), `updateEndpoint()`, `deleteEndpoint()`, `listEndpoints()`, `getEndpointById()`, `listDeliveries()`, `resendDelivery()` (re-enqueue job, reset status to `pending`)
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/webhook.schema.ts`: Zod schemas for `CreateWebhookEndpointSchema` (name, targetUrl HTTPS-only, eventTypes min-1, fieldExclusions), `UpdateWebhookEndpointSchema` (all optional), `ResendDeliverySchema`
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/webhook.controller.ts`: `list()`, `create()`, `getById()`, `update()`, `remove()`, `listDeliveries()`, `resendDelivery()`; thin — validate via Zod middleware, call service, format with `responseHelper`
+- [X] T0xx [US1] Implement `backend/src/modules/webhook/webhook.routes.ts`: mount all 7 outbound routes under `/api/v1/webhooks` with `requireAuth` + `requirePermission('webhook.view'|'webhook.create'|'webhook.update'|'webhook.delete'|'webhook.resend')`; add GET `/api/v1/webhook-events` guarded by `webhook.view`
+- [X] T0xx [US1] Register webhook routes + inbound handler in `backend/src/app.ts` via `safeRegister`; register `webhook.deliver` job handler in `backend/src/common/queue/worker.ts`
+- [X] T0xx [US1] Write integration tests in `backend/tests/integration/webhook.routes.test.ts`: CRUD endpoints, permission enforcement (403 on missing permission), resend flow; use Supertest + test DB
 
 **Checkpoint**: `GET /api/v1/webhooks`, `POST /api/v1/webhooks`, delivery log, resend — all work with correct permissions. Quickstart Scenario A passes.
 
@@ -76,14 +76,14 @@
 
 ### Implementation
 
-- [ ] T022 [US2] Implement `backend/src/modules/webhook/channel.repository.ts`: `findBySlug()`, `findById()`, `findAll()`, `create()`, `update()`, `softDelete()`, `rotateSecret()` (generate new secret, hash it, invalidate old); `createInboundLog()`, `listInboundLogs()`
-- [ ] T023 [US2] Implement `backend/src/modules/webhook/channel.service.ts`: `createChannel()` (generate slug-safe secret, store hash, return plaintext once), `updateChannel()`, `deleteChannel()`, `rotateSecret()`, `listChannels()`, `getChannelById()`, `listLogs()`
-- [ ] T024 [US2] Implement `backend/src/modules/webhook/inbound.service.ts`: `validateRequest(slug, headers, rawBody, sourceIp)` — lookup channel by slug, validate HMAC-SHA256 signature against stored hash, check rate limit (Redis `INCR webhook:ratelimit:{channelId}:{minuteEpoch}` + `EXPIRE 60`), check IP allowlist, check payload size ≤ 1 MB, detect duplicate via SHA-256 hash of `(channelId + rawBody)` checked in last 5 min; `processEvent(channel, eventType, payload)` — lookup handler from registry, execute async, log result
-- [ ] T025 [US2] Implement inbound handler registry in `inbound.service.ts`: `Map<string, InboundEventHandler>` with handlers for `payment.completed` → mark order paid, `inventory.updated` → stub; fallback: log as `unhandled` + return `{ received: true }`
-- [ ] T026 [US2] Implement `backend/src/modules/webhook/inbound.handler.ts`: public Express handler for `POST /api/v1/webhooks/inbound/:slug` — call `inboundService.validateRequest()`, send `{ received: true }` immediately (within 3s), then call `inboundService.processEvent()` via `setImmediate`; return 401/403/413/429 on validation failures
-- [ ] T027 [US2] Implement `backend/src/modules/webhook/channel.schema.ts` + `channel.controller.ts` + `channel.routes.ts`: CRUD for `/api/v1/webhook-channels` + `POST /api/v1/webhook-channels/:id/rotate-secret` + `GET /api/v1/webhook-channels/:id/logs`; permission guards per `webhook.channel.*`
-- [ ] T028 [US2] Register inbound public route BEFORE `requireAuth` middleware in `backend/src/app.ts`; register channel routes after `requireAuth`
-- [ ] T029 [US2] Write integration tests in `backend/tests/integration/webhook-channels.routes.test.ts` and `backend/tests/integration/inbound.handler.test.ts`: valid signature → 200, invalid signature → 401, rate limit → 429, IP blocked → 403, payload too large → 413, duplicate → 200 (log as duplicate), unknown channel → 404
+- [X] T0xx [US2] Implement `backend/src/modules/webhook/channel.repository.ts`: `findBySlug()`, `findById()`, `findAll()`, `create()`, `update()`, `softDelete()`, `rotateSecret()` (generate new secret, hash it, invalidate old); `createInboundLog()`, `listInboundLogs()`
+- [X] T0xx [US2] Implement `backend/src/modules/webhook/channel.service.ts`: `createChannel()` (generate slug-safe secret, store hash, return plaintext once), `updateChannel()`, `deleteChannel()`, `rotateSecret()`, `listChannels()`, `getChannelById()`, `listLogs()`
+- [X] T0xx [US2] Implement `backend/src/modules/webhook/inbound.service.ts`: `validateRequest(slug, headers, rawBody, sourceIp)` — lookup channel by slug, validate HMAC-SHA256 signature against stored hash, check rate limit (Redis `INCR webhook:ratelimit:{channelId}:{minuteEpoch}` + `EXPIRE 60`), check IP allowlist, check payload size ≤ 1 MB, detect duplicate via SHA-256 hash of `(channelId + rawBody)` checked in last 5 min; `processEvent(channel, eventType, payload)` — lookup handler from registry, execute async, log result
+- [X] T0xx [US2] Implement inbound handler registry in `inbound.service.ts`: `Map<string, InboundEventHandler>` with handlers for `payment.completed` → mark order paid, `inventory.updated` → stub; fallback: log as `unhandled` + return `{ received: true }`
+- [X] T0xx [US2] Implement `backend/src/modules/webhook/inbound.handler.ts`: public Express handler for `POST /api/v1/webhooks/inbound/:slug` — call `inboundService.validateRequest()`, send `{ received: true }` immediately (within 3s), then call `inboundService.processEvent()` via `setImmediate`; return 401/403/413/429 on validation failures
+- [X] T0xx [US2] Implement `backend/src/modules/webhook/channel.schema.ts` + `channel.controller.ts` + `channel.routes.ts`: CRUD for `/api/v1/webhook-channels` + `POST /api/v1/webhook-channels/:id/rotate-secret` + `GET /api/v1/webhook-channels/:id/logs`; permission guards per `webhook.channel.*`
+- [X] T0xx [US2] Register inbound public route BEFORE `requireAuth` middleware in `backend/src/app.ts`; register channel routes after `requireAuth`
+- [X] T0xx [US2] Write integration tests in `backend/tests/integration/webhook-channels.routes.test.ts` and `backend/tests/integration/inbound.handler.test.ts`: valid signature → 200, invalid signature → 401, rate limit → 429, IP blocked → 403, payload too large → 413, duplicate → 200 (log as duplicate), unknown channel → 404
 
 **Checkpoint**: Quickstart Scenarios B and D pass. Rate limiting verified via Scenario E.
 
@@ -97,16 +97,16 @@
 
 ### Implementation
 
-- [ ] T030 [P] [US3] Create `frontend/src/entities/webhook/model/webhook.types.ts`: TypeScript types `WebhookEndpoint`, `DeliveryAttempt`, `WebhookSubscription`, `CreateWebhookEndpointDto`, `UpdateWebhookEndpointDto` (matching OpenAPI schemas)
-- [ ] T031 [P] [US3] Create `frontend/src/entities/webhook/api/webhook.api.ts`: typed Axios calls for all 7 outbound endpoints + delivery resend (use shared Axios singleton from `shared/api/`)
-- [ ] T032 [US3] Create `frontend/src/features/webhook-management/model/useWebhooks.ts`: TanStack Query hooks — `useWebhookList()`, `useWebhookDetail(id)`, `useDeliveryLog(webhookId, filters)` (poll every 5s when any delivery is `pending`|`retrying`), `useCreateWebhook()`, `useUpdateWebhook()`, `useDeleteWebhook()`, `useResendDelivery()`
-- [ ] T033 [US3] Create `frontend/src/features/webhook-management/ui/WebhookForm.tsx`: React Hook Form + Zod — fields: name, targetUrl (HTTPS validation), eventTypes (multi-select from event catalog), fieldExclusions (tag input); on create, show secret in masked reveal input with copy button and display note: `t('ui.webhook.secret.displayNote')`
-- [ ] T034 [US3] Create `frontend/src/features/webhook-management/ui/WebhookList.tsx`: table of endpoints with name, URL (truncated), subscribed events (badges), active toggle, status of last delivery, Edit + Delete actions; `Can` permission guard on create/edit/delete buttons
-- [ ] T035 [US3] Create `frontend/src/features/webhook-management/ui/DeliveryLogTable.tsx`: table of delivery attempts with color-coded status badge (`success`=green, `retrying`=yellow, `permanently_failed`=red), attempt count, HTTP status code, timestamp; expandable row shows response body preview; Resend button on failed rows (guarded by `webhook.resend` permission)
-- [ ] T036 [US3] Create `frontend/src/pages/WebhookDashboardPage.tsx`: route `/webhooks` — BreadcrumbNav (`Home > Webhooks`), page title `t('ui.webhook.page.title')`, `WebhookList`, "New Webhook" button guarded by `webhook.create`
-- [ ] T037 [US3] Create `frontend/src/pages/WebhookDetailPage.tsx`: route `/webhooks/:id` — BreadcrumbNav (`Home > Webhooks > <name>`), endpoint detail card (URL, subscriptions, field exclusions, active toggle), `DeliveryLogTable` with status filter tabs (All / Success / Retrying / Failed)
-- [ ] T038 [US3] Add `ui.webhook.*` i18n keys to `backend/src/locales/en.json`, `vi.json`, `fr.json` per plan.md i18n keys section; all breadcrumb, page title, form label, status, action, and secret keys
-- [ ] T039 [US3] Add routes `/webhooks` and `/webhooks/:id` to `frontend/src/app/router.tsx` with lazy imports; add "Webhooks" section to `frontend/src/widgets/AppShell/AdminSidebar.tsx` with `webhook.view` permission guard
+- [X] T0xx [P] [US3] Create `frontend/src/entities/webhook/model/webhook.types.ts`: TypeScript types `WebhookEndpoint`, `DeliveryAttempt`, `WebhookSubscription`, `CreateWebhookEndpointDto`, `UpdateWebhookEndpointDto` (matching OpenAPI schemas)
+- [X] T0xx [P] [US3] Create `frontend/src/entities/webhook/api/webhook.api.ts`: typed Axios calls for all 7 outbound endpoints + delivery resend (use shared Axios singleton from `shared/api/`)
+- [X] T0xx [US3] Create `frontend/src/features/webhook-management/model/useWebhooks.ts`: TanStack Query hooks — `useWebhookList()`, `useWebhookDetail(id)`, `useDeliveryLog(webhookId, filters)` (poll every 5s when any delivery is `pending`|`retrying`), `useCreateWebhook()`, `useUpdateWebhook()`, `useDeleteWebhook()`, `useResendDelivery()`
+- [X] T0xx [US3] Create `frontend/src/features/webhook-management/ui/WebhookForm.tsx`: React Hook Form + Zod — fields: name, targetUrl (HTTPS validation), eventTypes (multi-select from event catalog), fieldExclusions (tag input); on create, show secret in masked reveal input with copy button and display note: `t('ui.webhook.secret.displayNote')`
+- [X] T0xx [US3] Create `frontend/src/features/webhook-management/ui/WebhookList.tsx`: table of endpoints with name, URL (truncated), subscribed events (badges), active toggle, status of last delivery, Edit + Delete actions; `Can` permission guard on create/edit/delete buttons
+- [X] T0xx [US3] Create `frontend/src/features/webhook-management/ui/DeliveryLogTable.tsx`: table of delivery attempts with color-coded status badge (`success`=green, `retrying`=yellow, `permanently_failed`=red), attempt count, HTTP status code, timestamp; expandable row shows response body preview; Resend button on failed rows (guarded by `webhook.resend` permission)
+- [X] T0xx [US3] Create `frontend/src/pages/WebhookDashboardPage.tsx`: route `/webhooks` — BreadcrumbNav (`Home > Webhooks`), page title `t('ui.webhook.page.title')`, `WebhookList`, "New Webhook" button guarded by `webhook.create`
+- [X] T0xx [US3] Create `frontend/src/pages/WebhookDetailPage.tsx`: route `/webhooks/:id` — BreadcrumbNav (`Home > Webhooks > <name>`), endpoint detail card (URL, subscriptions, field exclusions, active toggle), `DeliveryLogTable` with status filter tabs (All / Success / Retrying / Failed)
+- [X] T0xx [US3] Add `ui.webhook.*` i18n keys to `backend/src/locales/en.json`, `vi.json`, `fr.json` per plan.md i18n keys section; all breadcrumb, page title, form label, status, action, and secret keys
+- [X] T0xx [US3] Add routes `/webhooks` and `/webhooks/:id` to `frontend/src/app/router.tsx` with lazy imports; add "Webhooks" section to `frontend/src/widgets/AppShell/AdminSidebar.tsx` with `webhook.view` permission guard
 
 **Checkpoint**: Navigate to `/webhooks` in browser — list loads, create webhook form opens, delivery log displays with correct status badges, Resend works.
 
@@ -120,20 +120,20 @@
 
 ### Implementation
 
-- [ ] T040 [P] [US4] Create `backend/src/modules/webhook/adapters/slack.adapter.ts`: implements `IntegrationAdapter`; `send()` POSTs formatted Slack message block to `config.webhookUrl`; `testConnection()` sends test message; 5s timeout + P28 resilience; `connect()` validates `webhookUrl` and `channel` presence
-- [ ] T041 [P] [US4] Create `backend/src/modules/webhook/adapters/zapier.adapter.ts`: implements `IntegrationAdapter`; `send()` POSTs full event envelope to `config.hookUrl`; `testConnection()` sends test POST; 5s timeout
-- [ ] T042 [P] [US4] Create `backend/src/modules/webhook/adapters/woocommerce.adapter.ts`: implements `IntegrationAdapter`; `send()` signs and POSTs to WooCommerce REST endpoint; `testConnection()` calls `GET /wp-json/wc/v3/` with Basic Auth; 10s timeout (WC can be slow)
-- [ ] T043 [US4] Create `backend/src/modules/webhook/integration.repository.ts`: `findByType()`, `findById()`, `findAll()`, `create()`, `update()`, `softDelete()`; encrypt `config` field with AES-256-GCM using `WEBHOOK_ENCRYPTION_KEY` on write, decrypt on read
-- [ ] T044 [US4] Create `backend/src/modules/webhook/integration.service.ts`: `getAdapterForType(connectorType)` factory (selects Slack/Zapier/WooCommerce adapter); `connect()` — decrypt config, call `adapter.testConnection()`, if fails throw 422; save connector with `status: 'connected'`; `disconnect()` — set `status: 'disconnected'`; `testConnection()` — call adapter live; integration connectors also use `webhook.deliver` job for their event fan-out
-- [ ] T045 [US4] Create `backend/src/modules/webhook/integration.schema.ts` + `integration.controller.ts` + `integration.routes.ts`: 5 marketplace endpoints per API contract; mount under `/api/v1/integrations`; guard with `integration.view|connect|disconnect`
-- [ ] T046 [US4] Extend `webhook.events.ts`: on domain event, also fan-out to active integration connectors subscribed to that event type; enqueue `webhook.deliver` jobs for each active connector
-- [ ] T047 [P] [US4] Create `frontend/src/entities/integration/model/integration.types.ts` + `frontend/src/entities/integration/api/integration.api.ts`: types and Axios calls for 5 integration endpoints
-- [ ] T048 [US4] Create `frontend/src/features/integration-marketplace/model/useIntegrations.ts`: TanStack Query hooks — `useIntegrationList()`, `useIntegrationDetail(type)`, `useConnectIntegration()`, `useDisconnectIntegration()`, `useTestConnection()`
-- [ ] T049 [US4] Create `frontend/src/features/integration-marketplace/ui/ConnectorCard.tsx`: card with connector logo, display name, description, status badge (Connected/Disconnected/Error), Connect/Disconnect/Reconnect button; guarded by `integration.connect|disconnect`
-- [ ] T050 [US4] Create `frontend/src/features/integration-marketplace/ui/ConnectWizard.tsx`: 3-step modal — Step 1: connector-specific config fields (Slack: webhookUrl + channel; Zapier: hookUrl; WooCommerce: siteUrl + consumerKey + consumerSecret); Step 2: event subscription multi-select from catalog; Step 3: test connection result with latency; submit on success
-- [ ] T051 [US4] Create `frontend/src/pages/IntegrationMarketplacePage.tsx`: route `/integrations` — BreadcrumbNav (`Home > Integration Marketplace`), `ConnectorCard` grid (3 connectors), "Reconnect" alert banner when any integration has `status: 'error'`
-- [ ] T052 [US4] Add `ui.integration.*` i18n keys to all 3 locale files per plan.md; add `/integrations` route to `frontend/src/app/router.tsx`; add "Integrations" sub-item to AdminSidebar under Webhooks section
-- [ ] T053 [US4] Write integration tests in `backend/tests/integration/integration.routes.test.ts`: connect Slack (mock adapter), disconnect, test connection (success + 422 on failure); permission enforcement
+- [X] T0xx [P] [US4] Create `backend/src/modules/webhook/adapters/slack.adapter.ts`: implements `IntegrationAdapter`; `send()` POSTs formatted Slack message block to `config.webhookUrl`; `testConnection()` sends test message; 5s timeout + P28 resilience; `connect()` validates `webhookUrl` and `channel` presence
+- [X] T0xx [P] [US4] Create `backend/src/modules/webhook/adapters/zapier.adapter.ts`: implements `IntegrationAdapter`; `send()` POSTs full event envelope to `config.hookUrl`; `testConnection()` sends test POST; 5s timeout
+- [X] T0xx [P] [US4] Create `backend/src/modules/webhook/adapters/woocommerce.adapter.ts`: implements `IntegrationAdapter`; `send()` signs and POSTs to WooCommerce REST endpoint; `testConnection()` calls `GET /wp-json/wc/v3/` with Basic Auth; 10s timeout (WC can be slow)
+- [X] T0xx [US4] Create `backend/src/modules/webhook/integration.repository.ts`: `findByType()`, `findById()`, `findAll()`, `create()`, `update()`, `softDelete()`; encrypt `config` field with AES-256-GCM using `WEBHOOK_ENCRYPTION_KEY` on write, decrypt on read
+- [X] T0xx [US4] Create `backend/src/modules/webhook/integration.service.ts`: `getAdapterForType(connectorType)` factory (selects Slack/Zapier/WooCommerce adapter); `connect()` — decrypt config, call `adapter.testConnection()`, if fails throw 422; save connector with `status: 'connected'`; `disconnect()` — set `status: 'disconnected'`; `testConnection()` — call adapter live; integration connectors also use `webhook.deliver` job for their event fan-out
+- [X] T0xx [US4] Create `backend/src/modules/webhook/integration.schema.ts` + `integration.controller.ts` + `integration.routes.ts`: 5 marketplace endpoints per API contract; mount under `/api/v1/integrations`; guard with `integration.view|connect|disconnect`
+- [X] T0xx [US4] Extend `webhook.events.ts`: on domain event, also fan-out to active integration connectors subscribed to that event type; enqueue `webhook.deliver` jobs for each active connector
+- [X] T0xx [P] [US4] Create `frontend/src/entities/integration/model/integration.types.ts` + `frontend/src/entities/integration/api/integration.api.ts`: types and Axios calls for 5 integration endpoints
+- [X] T0xx [US4] Create `frontend/src/features/integration-marketplace/model/useIntegrations.ts`: TanStack Query hooks — `useIntegrationList()`, `useIntegrationDetail(type)`, `useConnectIntegration()`, `useDisconnectIntegration()`, `useTestConnection()`
+- [X] T0xx [US4] Create `frontend/src/features/integration-marketplace/ui/ConnectorCard.tsx`: card with connector logo, display name, description, status badge (Connected/Disconnected/Error), Connect/Disconnect/Reconnect button; guarded by `integration.connect|disconnect`
+- [X] T0xx [US4] Create `frontend/src/features/integration-marketplace/ui/ConnectWizard.tsx`: 3-step modal — Step 1: connector-specific config fields (Slack: webhookUrl + channel; Zapier: hookUrl; WooCommerce: siteUrl + consumerKey + consumerSecret); Step 2: event subscription multi-select from catalog; Step 3: test connection result with latency; submit on success
+- [X] T0xx [US4] Create `frontend/src/pages/IntegrationMarketplacePage.tsx`: route `/integrations` — BreadcrumbNav (`Home > Integration Marketplace`), `ConnectorCard` grid (3 connectors), "Reconnect" alert banner when any integration has `status: 'error'`
+- [X] T0xx [US4] Add `ui.integration.*` i18n keys to all 3 locale files per plan.md; add `/integrations` route to `frontend/src/app/router.tsx`; add "Integrations" sub-item to AdminSidebar under Webhooks section
+- [X] T0xx [US4] Write integration tests in `backend/tests/integration/integration.routes.test.ts`: connect Slack (mock adapter), disconnect, test connection (success + 422 on failure); permission enforcement
 
 **Checkpoint**: Quickstart Scenario C passes. Integration marketplace page shows 3 connector cards with correct status badges.
 
@@ -147,14 +147,14 @@
 
 ### Implementation
 
-- [ ] T054 [US5] Implement `POST /api/v1/webhook-channels/:id/rotate-secret` in `channel.controller.ts` + `channel.routes.ts` (already scaffolded in T027 — verify rotate-secret endpoint is wired and returns new plaintext secret + endpoint URL only)
-- [ ] T055 [US5] Implement IP allowlist enforcement in `inbound.service.ts` `validateRequest()`: parse `request.ip`, compare against channel `ipAllowlist` CIDR ranges using `ipaddr.js`; if `ipAllowlist` is null → allow all; if non-empty array → reject non-matching IPs with 403 + log as `rejected`
-- [ ] T056 [US5] Create `frontend/src/features/inbound-channels/model/useChannels.ts`: TanStack Query hooks — `useChannelList()`, `useChannelDetail(id)`, `useCreateChannel()`, `useUpdateChannel()`, `useDeleteChannel()`, `useRotateSecret()`, `useInboundLogs(channelId, filters)`
-- [ ] T057 [US5] Create `frontend/src/features/inbound-channels/ui/ChannelForm.tsx`: React Hook Form + Zod — fields: name, slug (pattern `^[a-z0-9-]+$`), rateLimit (number input), ipAllowlist (tag input for CIDR ranges, optional); display generated `endpointUrl` after creation
-- [ ] T058 [US5] Create `frontend/src/features/inbound-channels/ui/ChannelList.tsx`: table with name, slug, endpoint URL (copy button), rate limit, active status, last event timestamp, Edit + Delete + Rotate Secret actions; `Can` permission guard
-- [ ] T059 [US5] Create `frontend/src/features/inbound-channels/ui/InboundLogTable.tsx`: table of inbound events with source IP, event type, signature valid badge, processing status badge, payload size, received timestamp; filter by status
-- [ ] T060 [US5] Create `frontend/src/pages/InboundChannelsPage.tsx`: route `/webhook-channels` — BreadcrumbNav (`Home > Inbound Channels`), `ChannelList`, `ChannelForm` in a slide-over panel; "Rotate Secret" shows new secret once in a modal with copy button + warning that old secret is now invalid
-- [ ] T061 [US5] Add `/webhook-channels` route to `frontend/src/app/router.tsx`; add "Inbound Channels" sub-item to AdminSidebar Webhooks section with `webhook.channel.view` permission guard
+- [X] T0xx [US5] Implement `POST /api/v1/webhook-channels/:id/rotate-secret` in `channel.controller.ts` + `channel.routes.ts` (already scaffolded in T027 — verify rotate-secret endpoint is wired and returns new plaintext secret + endpoint URL only)
+- [X] T0xx [US5] Implement IP allowlist enforcement in `inbound.service.ts` `validateRequest()`: parse `request.ip`, compare against channel `ipAllowlist` CIDR ranges using `ipaddr.js`; if `ipAllowlist` is null → allow all; if non-empty array → reject non-matching IPs with 403 + log as `rejected`
+- [X] T0xx [US5] Create `frontend/src/features/inbound-channels/model/useChannels.ts`: TanStack Query hooks — `useChannelList()`, `useChannelDetail(id)`, `useCreateChannel()`, `useUpdateChannel()`, `useDeleteChannel()`, `useRotateSecret()`, `useInboundLogs(channelId, filters)`
+- [X] T0xx [US5] Create `frontend/src/features/inbound-channels/ui/ChannelForm.tsx`: React Hook Form + Zod — fields: name, slug (pattern `^[a-z0-9-]+$`), rateLimit (number input), ipAllowlist (tag input for CIDR ranges, optional); display generated `endpointUrl` after creation
+- [X] T0xx [US5] Create `frontend/src/features/inbound-channels/ui/ChannelList.tsx`: table with name, slug, endpoint URL (copy button), rate limit, active status, last event timestamp, Edit + Delete + Rotate Secret actions; `Can` permission guard
+- [X] T0xx [US5] Create `frontend/src/features/inbound-channels/ui/InboundLogTable.tsx`: table of inbound events with source IP, event type, signature valid badge, processing status badge, payload size, received timestamp; filter by status
+- [X] T0xx [US5] Create `frontend/src/pages/InboundChannelsPage.tsx`: route `/webhook-channels` — BreadcrumbNav (`Home > Inbound Channels`), `ChannelList`, `ChannelForm` in a slide-over panel; "Rotate Secret" shows new secret once in a modal with copy button + warning that old secret is now invalid
+- [X] T0xx [US5] Add `/webhook-channels` route to `frontend/src/app/router.tsx`; add "Inbound Channels" sub-item to AdminSidebar Webhooks section with `webhook.channel.view` permission guard
 
 **Checkpoint**: Quickstart Scenario D passes (rotate + old secret rejected). Quickstart Scenario E (rate limiting) passes.
 
@@ -164,14 +164,14 @@
 
 **Purpose**: Delivery cleanup job, error hardening, logging, CHANGELOG, final integration test run.
 
-- [ ] T062 [P] Add `webhook.cleanup-deliveries` scheduled cron job to `backend/src/jobs/scheduler.ts`: soft-delete `tbl_webhook_delivery_attempts` where `created_at < NOW() - INTERVAL '30 days'`; runs nightly at 02:00; idempotent
-- [ ] T063 [P] Add webhook module barrel export to `backend/src/modules/webhook/index.ts`: only expose what other modules might need (none in v1, so export empty or type-only); register `webhook.events.ts` listener boot via side-effect import in module init
-- [ ] T064 [P] Add structured logging in `delivery.service.ts`: log every delivery attempt with `{ webhookId, eventId, eventType, targetUrl, statusCode, latencyMs, attemptCount }` using the pino logger singleton
-- [ ] T065 [P] Write unit tests in `backend/tests/unit/webhook.service.test.ts`: mock repository, test create (secret hashing), resend (state validation), listDeliveries (pagination)
-- [ ] T066 [P] Write unit tests in `backend/tests/unit/delivery.service.test.ts`: field exclusion (dot notation), HMAC signing, payload envelope structure, 24h expiry check
-- [ ] T067 [P] Write unit tests in `backend/tests/unit/inbound.service.test.ts`: signature validation (valid/invalid), rate limit logic (mock Redis), duplicate detection, IP allowlist check
-- [ ] T068 Run quickstart.md all 6 scenarios manually and confirm each expected response matches
-- [ ] T069 Add `docs/CHANGELOG.md` entry under Unreleased: `- [feat] (webhook) Outbound webhook engine with at-least-once delivery, 24h retry, HMAC signing, circuit breaker (#010)`; `- [feat] (webhook) Inbound channel management with per-channel rate limiting, signature validation, IP allowlisting (#010)`; `- [feat] (integration) Marketplace integrations: Slack, Zapier, WooCommerce (#010)`
+- [X] T0xx [P] Add `webhook.cleanup-deliveries` scheduled cron job to `backend/src/jobs/scheduler.ts`: soft-delete `tbl_webhook_delivery_attempts` where `created_at < NOW() - INTERVAL '30 days'`; runs nightly at 02:00; idempotent
+- [X] T0xx [P] Add webhook module barrel export to `backend/src/modules/webhook/index.ts`: only expose what other modules might need (none in v1, so export empty or type-only); register `webhook.events.ts` listener boot via side-effect import in module init
+- [X] T0xx [P] Add structured logging in `delivery.service.ts`: log every delivery attempt with `{ webhookId, eventId, eventType, targetUrl, statusCode, latencyMs, attemptCount }` using the pino logger singleton
+- [X] T0xx [P] Write unit tests in `backend/tests/unit/webhook.service.test.ts`: mock repository, test create (secret hashing), resend (state validation), listDeliveries (pagination)
+- [X] T0xx [P] Write unit tests in `backend/tests/unit/delivery.service.test.ts`: field exclusion (dot notation), HMAC signing, payload envelope structure, 24h expiry check
+- [X] T0xx [P] Write unit tests in `backend/tests/unit/inbound.service.test.ts`: signature validation (valid/invalid), rate limit logic (mock Redis), duplicate detection, IP allowlist check
+- [X] T0xx Run quickstart.md all 6 scenarios manually and confirm each expected response matches
+- [X] T0xx Add `docs/CHANGELOG.md` entry under Unreleased: `- [feat] (webhook) Outbound webhook engine with at-least-once delivery, 24h retry, HMAC signing, circuit breaker (#010)`; `- [feat] (webhook) Inbound channel management with per-channel rate limiting, signature validation, IP allowlisting (#010)`; `- [feat] (integration) Marketplace integrations: Slack, Zapier, WooCommerce (#010)`
 
 **Checkpoint**: All unit tests pass. All integration tests pass. Coverage ≥ 80% on `modules/webhook/`. All 6 quickstart scenarios verified.
 

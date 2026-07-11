@@ -63,7 +63,7 @@ describe('FolderTree', () => {
     wrap(<FolderTree selectedFolderId={null} onSelectFolder={onSelectFolder} />);
     fireEvent.click(screen.getByRole('button', { name: /tạo thư mục/i }));
     await waitFor(() => {
-      expect(screen.getByText('Tạo thư mục mới')).toBeInTheDocument();
+      expect(screen.getByText('Thư mục mới')).toBeInTheDocument();
     });
   });
 });

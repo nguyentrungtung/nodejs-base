@@ -5,6 +5,10 @@ const mockFindByUserId = jest.fn();
 const mockMarkAsRead = jest.fn();
 const mockMarkAllAsRead = jest.fn();
 const mockCountUnread = jest.fn();
+const mockIsChannelEnabled = jest.fn();
+const mockFindDuplicate = jest.fn();
+const mockSetSentAt = jest.fn();
+const mockSetErrorMessage = jest.fn();
 
 jest.mock('@modules/notification/notification.repository', () => ({
   create: (...args: unknown[]) => mockCreate(...args),
@@ -12,6 +16,10 @@ jest.mock('@modules/notification/notification.repository', () => ({
   markAsRead: (...args: unknown[]) => mockMarkAsRead(...args),
   markAllAsRead: (...args: unknown[]) => mockMarkAllAsRead(...args),
   countUnread: (...args: unknown[]) => mockCountUnread(...args),
+  isChannelEnabled: (...args: unknown[]) => mockIsChannelEnabled(...args),
+  findDuplicate: (...args: unknown[]) => mockFindDuplicate(...args),
+  setSentAt: (...args: unknown[]) => mockSetSentAt(...args),
+  setErrorMessage: (...args: unknown[]) => mockSetErrorMessage(...args),
 }));
 
 const mockEmailSend = jest.fn();
@@ -64,6 +72,9 @@ beforeEach(() => {
   mockInAppSend.mockResolvedValue(undefined);
   mockPushSend.mockResolvedValue(undefined);
   mockSmsSend.mockResolvedValue(undefined);
+  mockIsChannelEnabled.mockResolvedValue(true);
+  mockSetSentAt.mockResolvedValue(undefined);
+  mockSetErrorMessage.mockResolvedValue(undefined);
 });
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

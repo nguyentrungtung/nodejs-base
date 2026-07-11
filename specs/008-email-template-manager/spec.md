@@ -87,6 +87,7 @@ A content manager previews how a template will look when rendered with real valu
 - **FR-010**: System MUST validate that template names are unique within the system.
 - **FR-011**: System MUST support template slugs (auto-generated from name) that can be used to look up templates programmatically.
 - **FR-012**: System MUST allow templates to be marked active or inactive without deleting them.
+- **FR-013**: The body editor MUST support embedding images via (a) picking from the existing media library or (b) entering an external URL. Image upload within the editor MUST reuse the shared media storage infrastructure (`/api/v1/files/upload`) and MUST NOT implement a separate upload endpoint.
 
 ### Key Entities
 

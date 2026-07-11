@@ -25,6 +25,14 @@ async function bootstrap(): Promise<void> {
     logger.warn({ err }, 'Could not register OAuth strategies — credentials may not be configured');
   }
 
+  // Initialize FCM for push notifications
+  try {
+    const { initFcmApp } = await import('./modules/notification/channels/fcm-client');
+    await initFcmApp();
+  } catch (err) {
+    logger.warn({ err }, 'Could not initialize FCM app');
+  }
+
   // Hot-reload OAuth strategies when admin updates credentials
   eventBus.on('setting.updated', ({ key }) => {
     if (key.startsWith('oauth.')) {

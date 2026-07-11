@@ -4,9 +4,13 @@
 // ─── Mocks (must be first) ────────────────────────────────────────────────────
 
 const mockRedisGet = jest.fn();
+const mockRedisSet = jest.fn();
 
 jest.mock('@common/cache/redis', () => ({
-  redis: { get: (...args: unknown[]) => mockRedisGet(...args) },
+  redis: {
+    get: (...args: unknown[]) => mockRedisGet(...args),
+    set: (...args: unknown[]) => mockRedisSet(...args),
+  },
 }));
 
 const mockFindByKey = jest.fn();

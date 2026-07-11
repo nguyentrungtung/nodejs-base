@@ -86,9 +86,28 @@ export function createApp(): Express {
   // Rate limiting for authenticated routes
   app.use('/api/v1', authenticatedRateLimit);
 
+  // Public inbound webhook handler — registered BEFORE body parsers so that
+  // express.raw() at the route level can capture the raw buffer for HMAC verification.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { inboundRouter } = require('./modules/webhook/inbound.handler');
+    app.use('/api/v1/webhooks', inboundRouter);
+  } catch {
+    // module not yet implemented — skip
+  }
+
   // Body parsing
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+  // Public share link route — no auth required
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { resolveShareLink } = require('./modules/storage/storage.controller');
+    app.get('/share/:token', resolveShareLink);
+  } catch {
+    // storage module not yet available — skip
+  }
 
   // Static file serving for local uploads
   app.use('/uploads', express.static(config.storage.uploadDir));
@@ -129,6 +148,14 @@ export function createApp(): Express {
     'notificationRouter'
   );
 
+  // Device Tokens (push notification registration)
+  safeRegister(
+    app,
+    '/api/v1/device-tokens',
+    './modules/notification/device-token.routes',
+    'deviceTokenRouter'
+  );
+
   // Event Calendar
   safeRegister(
     app,
@@ -154,11 +181,21 @@ export function createApp(): Express {
   // Queue Admin — REST API
   safeRegister(app, '/api/v1/admin/queues', './modules/queue/queue.routes', 'queueRouter');
   safeRegister(app, '/api/v1/admin/scheduled-jobs', './modules/queue/queue.routes', 'scheduledJobRouter');
+  safeRegister(app, '/api/v1/admin/queue-handlers', './modules/queue/queue.routes', 'handlerRouter');
   safeRegister(app, '/api/v1/admin/reports', './modules/queue/queue.routes', 'reportRouter');
 
   // Webhooks — Outbound endpoints and event catalog
   safeRegister(app, '/api/v1/webhooks', './modules/webhook/webhook.routes', 'webhookRouter');
   safeRegister(app, '/api/v1/webhook-events', './modules/webhook/webhook.routes', 'webhookEventsRouter');
+
+  // Webhooks — Inbound channel management (authenticated CRUD)
+  safeRegister(app, '/api/v1/webhook-channels', './modules/webhook/channel.routes', 'channelRouter');
+
+  // Integration marketplace
+  safeRegister(app, '/api/v1/integrations', './modules/webhook/integration.routes', 'integrationRouter');
+
+  // Analytics — dashboard charts, KPIs, reports
+  safeRegister(app, '/api/v1/analytics', './modules/analytics/analytics.routes', 'analyticsRouter');
 
   // Bull Board — Visual queue dashboard (non-production or when BULL_BOARD_ENABLED=true)
   if (config.queue.driver === 'bullmq') {
@@ -184,7 +221,7 @@ export function createApp(): Express {
       app.use(
         '/admin/queue-board',
         authMiddleware,
-        requirePermission('queue.read'),
+        requirePermission('queue.board'),
         serverAdapter.getRouter(),
       );
 

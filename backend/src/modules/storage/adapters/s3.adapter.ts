@@ -1,6 +1,6 @@
 import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, S3ClientConfig } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { FileStorage, UploadMeta, StoredFile } from '../storage.types';
+import { FileStorage, UploadMeta, StoredFile, PresignedUploadResult } from '../storage.types';
 
 export interface S3AdapterConfig {
   region: string;
@@ -79,5 +79,13 @@ export class S3FileStorageAdapter implements FileStorage {
     }
     const command = new GetObjectCommand({ Bucket: this.bucket, Key: storagePath });
     return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+  }
+
+  async generatePresignedUploadUrl(originalName: string, mimeType: string, _sizeBytes: number, ttl: number): Promise<PresignedUploadResult> {
+    const key = `uploads/${Date.now()}-${originalName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const command = new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: mimeType });
+    const uploadUrl = await getSignedUrl(this.client, command, { expiresIn: ttl });
+    const publicUrl = this.endpoint ? `${this.endpoint}/${this.bucket}/${key}` : null;
+    return { uploadUrl, key, publicUrl, provider: 's3' };
   }
 }

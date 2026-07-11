@@ -50,3 +50,22 @@ export async function testStorageConnection(req: Request, res: Response, next: N
     next(e);
   }
 }
+
+export async function getSecuritySettings(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const settings = await settingsService.listSettings('security');
+    res.json(success(settings));
+  } catch (e) {
+    next(e);
+  }
+}
+
+export async function updateSecuritySettings(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const updates = req.body as Record<string, unknown>;
+    const results = await settingsService.updateSecuritySettings(updates, req.user?.sub);
+    res.json(success(results));
+  } catch (e) {
+    next(e);
+  }
+}

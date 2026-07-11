@@ -5,11 +5,16 @@ const mockUserUpdate = jest.fn();
 const mockEnqueue = jest.fn();
 const mockRecordRun = jest.fn();
 
+const mockSettingFindUnique = jest.fn();
+
 jest.mock('@common/db/prisma', () => ({
   prisma: {
     user: {
       findMany: (...args: unknown[]) => mockUserFindMany(...args),
       update: (...args: unknown[]) => mockUserUpdate(...args),
+    },
+    setting: {
+      findUnique: (...args: unknown[]) => mockSettingFindUnique(...args),
     },
   },
 }));
@@ -77,6 +82,7 @@ beforeEach(() => {
   mockUserUpdate.mockResolvedValue({});
   mockEnqueue.mockResolvedValue('notif-job-id');
   mockRecordRun.mockResolvedValue(undefined);
+  mockSettingFindUnique.mockResolvedValue(null); // use handler defaults (7 days grace, 180 days inactivity)
 });
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -94,7 +100,7 @@ describe('evaluateUserLifecycle', () => {
 
       expect(mockUserUpdate).toHaveBeenCalledWith({
         where: { id: 'user-unverified' },
-        data: { status: 'inactive' },
+        data: { status: 'inactive', updatedBy: 'system' },
       });
       expect(mockEnqueue).toHaveBeenCalledWith(
         'notification',
@@ -117,7 +123,7 @@ describe('evaluateUserLifecycle', () => {
 
       expect(mockUserUpdate).toHaveBeenCalledWith({
         where: { id: 'user-inactive' },
-        data: { status: 'inactive' },
+        data: { status: 'inactive', updatedBy: 'system' },
       });
       expect(mockEnqueue).toHaveBeenCalledTimes(1);
     });

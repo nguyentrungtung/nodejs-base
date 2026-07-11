@@ -1,6 +1,6 @@
 # Quickstart & Verification Guide: Background Job Queue Manager
 
-**Branch**: `009-background-job-queue` | **Date**: 2026-07-02
+**Branch**: `009-background-job-queue` | **Date**: 2026-07-05 (v2)
 
 This guide verifies each spec scenario end-to-end after implementation.
 
@@ -136,12 +136,20 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" \
 # Expected: true
 ```
 
-### B3: Invalid cron expression is rejected
+### B3: Invalid cron expression is rejected (semantic validation)
 
 ```bash
+# Syntactically looks valid but 99 is out-of-range for hours:
 curl -s -X PATCH -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"cronExpression":"99 25 * * *"}' \
+  -d '{"cronExpression":"0 99 * * *"}' \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$SCHED_ID" | jq '.error.code'
+# Expected: "VALIDATION_ERROR" (cron-parser semantic check catches this)
+
+# Also invalid (*/0 means divide by zero):
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"cronExpression":"*/0 * * * *"}' \
   "http://localhost:3000/api/v1/admin/scheduled-jobs/$SCHED_ID" | jq '.error.code'
 # Expected: "VALIDATION_ERROR"
 ```
@@ -180,9 +188,118 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ---
 
-## Scenario C — Nightly Report Job (User Story 3)
+## Scenario C — Create New Scheduled Job (User Story 3 — NEW v2)
 
-### C1: Trigger report and verify database record
+### C0: List available handler keys
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  http://localhost:3000/api/v1/admin/queue-handlers | jq '.data.handlers'
+# Expected: array of handler key strings like:
+# ["report.generate-nightly","lifecycle.evaluate-users","maintenance.cleanup-expired",
+#  "maintenance.alert-dlq","event-calendar.process-notifications"]
+```
+
+### C0a: Create a new scheduled job with valid handler key
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "test-report-job",
+    "displayName": "Test Report Job",
+    "jobName": "report.generate-nightly",
+    "queueName": "low",
+    "cronExpression": "0 6 * * *",
+    "maxAttempts": 2,
+    "description": "Test job created via API"
+  }' \
+  http://localhost:3000/api/v1/admin/scheduled-jobs | jq '.data'
+# Expected: 201 with created job record including maxAttempts=2 and isSystem=false
+```
+
+### C0b: Create fails with invalid handler key (SECURITY CHECK)
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "malicious-job",
+    "displayName": "Malicious",
+    "jobName": "../../../etc/passwd",
+    "queueName": "low",
+    "cronExpression": "* * * * *",
+    "maxAttempts": 1
+  }' \
+  http://localhost:3000/api/v1/admin/scheduled-jobs | jq '.error.code'
+# Expected: "UNPROCESSABLE_ENTITY" — handler key not found in HANDLER_REGISTRY
+# The system NEVER passes this string to require(), exec(), eval(), or child_process
+```
+
+### C0c: Delete user-created job succeeds; delete system job fails
+
+```bash
+# Get the test-report-job ID:
+TEST_JOB_ID=$(curl -s -H "Authorization: Bearer $TOKEN" \
+  http://localhost:3000/api/v1/admin/scheduled-jobs | \
+  jq -r '.data[] | select(.name=="test-report-job") | .id')
+
+# Delete the user-created job — should succeed:
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$TEST_JOB_ID" | jq '.success'
+# Expected: true
+
+# Attempt to delete a system job — should fail:
+SYSTEM_JOB_ID=$(curl -s -H "Authorization: Bearer $TOKEN" \
+  http://localhost:3000/api/v1/admin/scheduled-jobs | \
+  jq -r '.data[] | select(.name=="nightly-report") | .id')
+
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$SYSTEM_JOB_ID" | jq '.error.code'
+# Expected: "UNPROCESSABLE_ENTITY" with message "System jobs cannot be deleted"
+```
+
+---
+
+## Scenario D — Execution History (User Story 4 — NEW v2)
+
+### D0: View execution history for a scheduled job
+
+```bash
+NIGHTLY_ID=$(curl -s -H "Authorization: Bearer $TOKEN" \
+  http://localhost:3000/api/v1/admin/scheduled-jobs | \
+  jq -r '.data[] | select(.name=="nightly-report") | .id')
+
+# Trigger job to create history:
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$NIGHTLY_ID/trigger"
+sleep 15
+
+# Get execution history:
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$NIGHTLY_ID/execution-logs" | \
+  jq '.data[0] | {success, durationMs, triggeredBy}'
+# Expected: { success: true, durationMs: <number>, triggeredBy: "<admin UUID>" }
+```
+
+### D0a: Execution log shows error message for failed run
+
+```bash
+# Trigger nightly-report while DB is temporarily unreachable (advanced test):
+# Or force a failure via test endpoint if available.
+# Then check history:
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$NIGHTLY_ID/execution-logs" | \
+  jq '.data[] | select(.success==false) | {errorMessage, durationMs}'
+# Expected: row with success=false and errorMessage containing first 10 lines of sanitized stack
+# Paths should be [path] not /Users/... or /home/...
+```
+
+---
+
+## Scenario E — Nightly Report Job (User Story 5)
+
+### E1: Trigger report and verify database record
 
 ```bash
 # Trigger the nightly-report schedule immediately:
@@ -202,7 +319,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 # Expected: report record with reportType="nightly-summary", payload.activeUsers >= 0
 ```
 
-### C2: Verify report payload structure
+### E2: Verify report payload structure
 
 ```bash
 REPORT_ID=$(curl -s -H "Authorization: Bearer $TOKEN" \
@@ -215,9 +332,9 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ---
 
-## Scenario D — User Lifecycle Job (User Story 4)
+## Scenario F — User Lifecycle Job (User Story 6)
 
-### D1: Create a test user with stale email verification and trigger lifecycle job
+### F1: Create a test user with stale email verification and trigger lifecycle job
 
 ```bash
 # Create user (this sends verification email, but don't verify it)
@@ -248,7 +365,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 # Expected: "inactive"
 ```
 
-### D2: Idempotency — run lifecycle job twice, no duplicate changes
+### F2: Idempotency — run lifecycle job twice, no duplicate changes
 
 ```bash
 # Trigger again:
@@ -265,9 +382,9 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ---
 
-## Scenario E — Maintenance Cleanup Job (User Story 5)
+## Scenario G — Maintenance Cleanup Job (User Story 7)
 
-### E1: Verify cleanup job runs and logs counts
+### G1: Verify cleanup job runs and logs counts
 
 ```bash
 MAINT_ID=$(curl -s -H "Authorization: Bearer $TOKEN" \
@@ -281,87 +398,101 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" \
 # Check backend logs for structured cleanup output:
 # Expected log entries like:
 # { "msg": "Maintenance: deleted 0 expired temp files" }
-# { "msg": "Maintenance: deleted 0 expired refresh tokens" }
+# { "msg": "Maintenance: deleted 0 expired refresh tokens" } ← calls auth.revokeExpiredTokens(), not direct Prisma
 # { "msg": "Maintenance: deleted 0 audit logs past retention" }
 ```
 
 ---
 
-## Scenario F — Queue Design Pattern (Developer Verification)
+## Scenario H — Queue Design Pattern (Developer Verification)
 
-Verify a new job can be added with 3-step pattern (no changes to existing files):
+Verify a new job can be added with the 3-step HANDLER_REGISTRY pattern:
 
-### F1: Add a new job following the pattern
+### H1: Add a new job following the HANDLER_REGISTRY pattern
 
 1. Create `backend/src/modules/user/user-report.jobs.ts`:
 ```ts
 import { Job } from 'bullmq';
-import { QUEUES } from '@common/queue/queue-registry';
 
-export const USER_REPORT_JOB = 'user.generate-monthly-report';
+export const USER_REPORT_JOB_NAME = 'user.generate-monthly-report';
 
 export async function generateUserReportHandler(job: Job): Promise<void> {
   const { month } = job.data as { month: string };
-  // handler logic...
+  // handler logic — never calls require(), exec(), or eval() with user input
 }
 ```
 
-2. Register worker in `server.ts` alongside existing workers.
+2. Register in `src/jobs/register-handlers.ts` (one line addition):
+```ts
+registerHandler('user.generate-monthly-report', generateUserReportHandler);
+```
 
 3. Enqueue from any service:
 ```ts
-await jobDispatcher.enqueue(QUEUES.LOW, USER_REPORT_JOB, { month: '2026-07' });
+await jobDispatcher.enqueue(QUEUES.LOW, 'user.generate-monthly-report', { month: '2026-07' });
 ```
 
-4. Verify the new job appears in the queue dashboard:
+4. OR: after server restart, the new handler key appears in the dropdown. Admin creates a scheduled job via the UI by selecting `user.generate-monthly-report` from the handler picker. No code change needed for scheduling.
+
+5. Verify the new handler key is listed in the registry endpoint:
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "http://localhost:3000/api/v1/admin/queues/low/jobs?state=completed" | \
-  jq '.data[] | select(.name=="user.generate-monthly-report")'
+  http://localhost:3000/api/v1/admin/queue-handlers | \
+  jq '.data.handlers | map(select(. == "user.generate-monthly-report"))'
+# Expected: ["user.generate-monthly-report"]
 ```
 
 ---
 
-## Scenario G — Frontend Dashboard
+## Scenario I — Frontend Dashboard
 
 Open browser to `http://localhost:5173`.
 
-**G1 — Queue Dashboard** (`/admin/queues`):
+**I1 — Queue Dashboard** (`/admin/queues`):
 1. Navigate to Queue Monitor in the sidebar.
 2. Verify all 5 queue cards appear with correct names.
 3. Verify counts refresh every 5 seconds (wait 5s and observe).
 4. Click the `low` queue card → verify job list opens.
 
-**G2 — Failed job retry** (`/admin/queues/mail`):
+**I2 — Failed job retry** (`/admin/queues/mail`):
 1. Navigate to Queue Monitor → click `mail` queue.
 2. Click "Failed" tab.
-3. If failed jobs exist: click one → verify payload, error reason, and stack trace are shown.
+3. If failed jobs exist: click one → verify payload, error reason, and **sanitized** stack trace are shown (no absolute paths, max 10 lines).
 4. Click "Retry" → verify toast notification "Job re-queued" appears.
 
-**G3 — Scheduled Jobs** (`/admin/scheduled-jobs`):
+**I3 — Scheduled Jobs** (`/admin/scheduled-jobs`):
 1. Navigate to Scheduled Jobs in the sidebar.
-2. Verify 5 jobs listed with cron expressions and next run times.
-3. Toggle "nightly-report" off → verify badge changes to "Disabled" immediately.
-4. Click Edit → change cron to `0 3 * * *` → Save → verify next run updates.
-5. Click "Run Now" on any job → verify toast "Job triggered".
+2. Verify 5 jobs listed with cron expressions, next run times, and `maxAttempts` badge.
+3. Verify system jobs show no "Delete" button (isSystem=true).
+4. Toggle "nightly-report" off → verify badge changes to "Disabled" immediately.
+5. Click Edit → change cron to `0 3 * * *` → Save → verify next run updates.
+6. Click "Run Now" on any job → verify toast "Job triggered".
+7. Click "History" button → verify Execution History drawer opens with log rows.
+
+**I4 — Create Job** (`/admin/scheduled-jobs` → "Create Job" button):
+1. Click "Create Job" button.
+2. Verify handler dropdown is populated from `GET /api/v1/admin/queue-handlers`.
+3. Select a handler, fill cron, set maxAttempts=2, click Create.
+4. Verify new job appears in the list with isSystem=false.
+5. Verify "Delete" button is visible for the new job.
 
 ---
 
-## Scenario H — Bull Board Integration
+## Scenario J — Bull Board Integration (SUPER_ADMIN only)
 
 ```
 Navigate to: http://localhost:3000/admin/queue-board
 ```
-1. Verify Bull Board UI loads (requires authenticated session / cookie).
+1. Login as `SUPER_ADMIN` → verify Bull Board UI loads.
 2. Verify all 5 queues listed in the sidebar.
 3. Click into any queue → verify job list with real-time updates.
-4. Verify "Retry" and "Clean" buttons are functional.
+4. Login as regular `ADMIN` (without SUPER_ADMIN role) → verify Bull Board returns 403.
 
 ---
 
 ## Error & Edge Case Verification
 
-### H1: Redis unavailable (graceful degradation)
+### J1: Redis unavailable (graceful degradation)
 
 ```bash
 # Stop Redis:
@@ -380,14 +511,35 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 docker-compose start redis
 ```
 
-### H2: Invalid cron from API
+### J2: Invalid cron from API (semantic validation via cron-parser)
 
 ```bash
 curl -s -X PATCH -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"cronExpression":"not a cron"}' \
   "http://localhost:3000/api/v1/admin/scheduled-jobs/$SCHED_ID" | jq '.error.details[0].message'
-# Expected: "Must be 5-part cron (min hr dom mon dow)"
+# Expected: "Invalid cron expression — out-of-range field or invalid syntax"
+
+# Semantically invalid (hour 99):
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"cronExpression":"0 99 * * *"}' \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$SCHED_ID" | jq '.error.code'
+# Expected: "VALIDATION_ERROR" — caught by cron-parser semantic check
+```
+
+### J3: Stack trace sanitization
+
+```bash
+# Get execution history for a previously failed job:
+SCHED_ID=$(curl -s -H "Authorization: Bearer $TOKEN" \
+  http://localhost:3000/api/v1/admin/scheduled-jobs | jq -r '.data[0].id')
+
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:3000/api/v1/admin/scheduled-jobs/$SCHED_ID/execution-logs" | \
+  jq '.data[] | select(.success==false) | .errorMessage'
+# Expected: errorMessage contains at most 10 lines and NO absolute paths like /home/... or /Users/...
+# Paths should be replaced with [path]
 ```
 
 ---

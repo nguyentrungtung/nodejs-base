@@ -62,7 +62,7 @@ webhookRouter.post(
 
 // Dev-only trigger endpoint for local testing (G2 fix)
 if (process.env['NODE_ENV'] !== 'production') {
-  webhookRouter.post('/dev/trigger', authMiddleware, async (req, res, next) => {
+  webhookRouter.post('/dev/trigger', authMiddleware, requirePermission('webhook.create'), async (req, res, next) => {
     try {
       const { eventType, data } = req.body as { eventType: string; data: Record<string, unknown> };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

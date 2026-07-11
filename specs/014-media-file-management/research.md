@@ -50,14 +50,19 @@
 
 ---
 
-## Decision 4: 60-Second Adapter Cache
+## Decision 4: Redis Config-Version Governed Adapter Cache
 
-**Decision**: Storage adapter instance is cached in memory for 60 seconds after building.
+**Decision**: The storage adapter SDK instance lives in process memory (it is not serializable), but a Redis key `storage:config-version` governs when to rebuild it. On each call to `getStorageAdapter()` the current version is read from Redis; if it differs from the last-seen version the adapter is rebuilt. When storage settings change, `invalidateStorageAdapterCache()` writes `Date.now().toString()` to that Redis key (EX 3600s), so all app instances detect the change on their very next request.
 
 **Rationale**:
-- Building the adapter reads DB settings + potentially Redis. Doing this per-request is wasteful.
-- 60s delay on provider switch is acceptable — admin changes are rare, not time-critical.
-- Cache is invalidated by calling `invalidateStorageAdapterCache()` (useful for tests).
+- **P34 compliance (Redis-only cache)**: in-process TTL-based cache is single-instance; across multiple pods/dynos, other instances would keep serving the stale adapter until their local TTL expired. Redis is the shared source of truth for invalidation.
+- **Per-request Redis read is cheap** (one `GET` on a local Redis cluster < 1ms). Building the adapter (reads DB settings, constructs SDK client) is not called unless the version actually changed.
+- **No magic TTL delay**: provider switches are effective on the very next request after the admin saves the setting — no 60-second window.
+- **Test compatibility**: tests call `await invalidateStorageAdapterCache()` to force rebuild, same as before.
+
+**Alternatives rejected**:
+- `60s module-level TTL` (original): violates P34 — only clears cache in the instance that received the HTTP request.
+- Storing the serialized adapter in Redis: SDK clients (S3Client, Storage) are not JSON-serializable.
 
 ---
 
@@ -71,6 +76,34 @@
 - Users can re-organise after deletion.
 
 **Industry note**: This is similar to how macOS handles folder deletion from Finder when files are still "in use" — it preserves the files.
+
+---
+
+---
+
+## Decision 6: Two Upload Paths — Multipart vs Presigned PUT
+
+**Decision**: Two distinct upload API paths, selected by provider category.
+- `local` → `POST /api/v1/files/upload` (multipart, buffer through backend → disk)
+- `s3 / minio / gcs` → 3-step presigned flow: `POST /presign-upload` → client `PUT` directly → `POST /confirm-upload`
+
+**Rationale**:
+- Routing file buffers through the backend for S3/MinIO is wasteful: 100 MB video = 200 MB of bandwidth (client→backend + backend→S3) + multer holds the entire buffer in memory.
+- Presigned PUT URLs (S3 `PutObjectCommand`, GCS `action: 'write'`) let the client upload directly to the storage provider at full speed, bypassing the backend entirely.
+- Local disk has no "presigned URL" concept — multipart to backend is the only option.
+- The frontend queries `GET /api/v1/files/upload-config` on mount to discover which path to use, making the upload component provider-agnostic.
+
+**Important distinction**:
+- `generatePresignedUrl` (GET) = for **reading** a private file (used in `GET /files/:id/url` route)
+- `generatePresignedUploadUrl` (PUT) = for **writing** a new file (used in `POST /presign-upload` route)
+- These are completely different operations — do NOT conflate them.
+
+**Tradeoffs**:
+- Presigned upload cannot generate a thumbnail (no buffer in backend). Requires a background job to fetch and thumbnail S3 objects post-upload.
+- Presigned upload adds a round-trip (presign + confirm). For small files (< 1 MB), the latency difference vs multipart is negligible. For large files (10–200 MB), direct upload is significantly faster.
+- MinIO with custom endpoint: presigned upload URL uses the endpoint URL (e.g., `http://localhost:9000`). Client must be able to reach this endpoint directly (same network). In production, MinIO behind a private VPC cannot use presigned upload from external clients — fall back to multipart in that case.
+
+**References**: AWS S3 presigned URL docs, GCS signed URL (write) docs.
 
 ---
 

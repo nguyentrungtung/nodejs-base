@@ -7,6 +7,8 @@ const mockRemoveJob = jest.fn();
 const mockDrainQueue = jest.fn();
 const mockEnqueue = jest.fn();
 const mockListJobs = jest.fn();
+const mockRemoveSchedule = jest.fn();
+const mockAddSchedule = jest.fn();
 
 const mockFindAll = jest.fn();
 const mockFindById = jest.fn();
@@ -25,6 +27,8 @@ jest.mock('@common/queue', () => ({
     drainQueue: (...args: unknown[]) => mockDrainQueue(...args),
     enqueue: (...args: unknown[]) => mockEnqueue(...args),
     listJobs: (...args: unknown[]) => mockListJobs(...args),
+    removeSchedule: (...args: unknown[]) => mockRemoveSchedule(...args),
+    addSchedule: (...args: unknown[]) => mockAddSchedule(...args),
   },
   QUEUES: {
     MAIL: 'mail',
@@ -77,6 +81,7 @@ const MOCK_JOB_FAILED = {
   data: {},
   state: 'failed' as const,
   error: 'Something went wrong',
+  stacktrace: null,
   createdAt: new Date(),
   processedAt: new Date(),
   finishedAt: new Date(),
@@ -112,18 +117,18 @@ describe('QueueService', () => {
   // ── getOverview ──────────────────────────────────────────────────────────────
 
   describe('getOverview', () => {
-    it('fetches stats for all 5 queues and aggregates totals', async () => {
-      const queueNames = ['mail', 'notification', 'low', 'event-calendar', 'lifecycle'];
+    it('fetches stats for all 6 queues and aggregates totals', async () => {
+      const queueNames = ['mail', 'notification', 'low', 'event-calendar', 'lifecycle', 'webhook'];
       mockGetQueueStats.mockImplementation((name: string) =>
         Promise.resolve(makeStats(name)),
       );
 
       const result = await service.getOverview();
 
-      expect(mockGetQueueStats).toHaveBeenCalledTimes(5);
+      expect(mockGetQueueStats).toHaveBeenCalledTimes(6);
       queueNames.forEach((q) => expect(mockGetQueueStats).toHaveBeenCalledWith(q));
-      expect(result.queues).toHaveLength(5);
-      expect(result.totalFailed).toBe(10); // 5 queues × 2 failed each
+      expect(result.queues).toHaveLength(6);
+      expect(result.totalFailed).toBe(12); // 6 queues × 2 failed each
       expect(result.totalWaiting).toBe(0);
       expect(result.totalActive).toBe(0);
     });

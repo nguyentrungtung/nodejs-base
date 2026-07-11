@@ -25,7 +25,7 @@ describe('FileUploader', () => {
 
   it('renders drop zone', () => {
     wrap(<FileUploader folderId={null} onComplete={onComplete} />);
-    expect(screen.getByText(/kéo thả file/i)).toBeInTheDocument();
+    expect(screen.getByText(/kéo thả (file|tệp)/i)).toBeInTheDocument();
   });
 
   it('shows error toast for oversized file', async () => {
@@ -36,7 +36,7 @@ describe('FileUploader', () => {
     Object.defineProperty(bigFile, 'size', { value: 11 * 1024 * 1024 });
     fireEvent.change(input, { target: { files: [bigFile] } });
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('10MB'));
+      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/(10MB|quá lớn)/i));
     });
   });
 

@@ -177,7 +177,7 @@ This generates `prisma/migrations/YYYYMMDD_create_event_calendar_tables/migratio
 ```sql
 CREATE TABLE tbl_events (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id      UUID NOT NULL REFERENCES tbl_users(id) ON DELETE CASCADE,
+  user_id      UUID NOT NULL, -- Note: Decoupled logical reference (relationMode = "prisma")
   title        VARCHAR(255) NOT NULL,
   color_tag    VARCHAR(20) NOT NULL,
   event_date   DATE NOT NULL,
@@ -191,7 +191,7 @@ CREATE INDEX idx_events_user_date ON tbl_events(user_id, event_date) WHERE delet
 
 CREATE TABLE tbl_event_notification_settings (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id      UUID NOT NULL UNIQUE REFERENCES tbl_users(id) ON DELETE CASCADE,
+  user_id      UUID NOT NULL UNIQUE, -- Note: Decoupled logical reference (relationMode = "prisma")
   advance_days SMALLINT NOT NULL DEFAULT 3,
   is_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
   created_at   TIMESTAMPTZ DEFAULT NOW() NOT NULL,
@@ -200,8 +200,8 @@ CREATE TABLE tbl_event_notification_settings (
 
 CREATE TABLE tbl_event_notifications (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id      UUID NOT NULL REFERENCES tbl_users(id) ON DELETE CASCADE,
-  event_id     UUID NOT NULL REFERENCES tbl_events(id) ON DELETE CASCADE,
+  user_id      UUID NOT NULL, -- Note: Decoupled logical reference (relationMode = "prisma")
+  event_id     UUID NOT NULL, -- Note: Decoupled logical reference (relationMode = "prisma")
   trigger_type VARCHAR(10) NOT NULL,
   status       VARCHAR(15) NOT NULL DEFAULT 'pending',
   triggered_at TIMESTAMPTZ NOT NULL,

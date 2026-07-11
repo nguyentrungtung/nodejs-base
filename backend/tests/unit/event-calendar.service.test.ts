@@ -10,6 +10,7 @@ const mockUpsertNotificationSetting = jest.fn();
 const mockFindPendingNotifications = jest.fn();
 const mockFindNotificationByIdAndUserId = jest.fn();
 const mockDismissNotification = jest.fn();
+const mockDeletePendingNotificationsForEvent = jest.fn();
 
 jest.mock('@modules/event-calendar/event-calendar.repository', () => ({
   findByMonth: (...args: unknown[]) => mockFindByMonth(...args),
@@ -22,6 +23,7 @@ jest.mock('@modules/event-calendar/event-calendar.repository', () => ({
   findPendingNotifications: (...args: unknown[]) => mockFindPendingNotifications(...args),
   findNotificationByIdAndUserId: (...args: unknown[]) => mockFindNotificationByIdAndUserId(...args),
   dismissNotification: (...args: unknown[]) => mockDismissNotification(...args),
+  deletePendingNotificationsForEvent: (...args: unknown[]) => mockDeletePendingNotificationsForEvent(...args),
 }));
 
 // ─── Imports ──────────────────────────────────────────────────────────────────
@@ -65,6 +67,9 @@ const MOCK_NOTIFICATION = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Default: notification settings exist and scanning is disabled to keep tests focused
+  mockGetNotificationSetting.mockResolvedValue({ advanceDays: 3, isEnabled: false });
+  mockUpsertNotificationSetting.mockResolvedValue({ advanceDays: 3, isEnabled: true });
 });
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

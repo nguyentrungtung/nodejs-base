@@ -39,7 +39,7 @@ describe('OAuthCallbackPage', () => {
     renderWithSearch('?access_token=my-jwt-token');
 
     await waitFor(() => {
-      expect(mockSetToken).toHaveBeenCalledWith('my-jwt-token');
+      expect(mockSetToken).toHaveBeenCalledWith('my-jwt-token', []);
       expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true });
     });
   });

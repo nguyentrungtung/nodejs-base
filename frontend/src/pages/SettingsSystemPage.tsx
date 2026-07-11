@@ -6,6 +6,7 @@ import { SystemSettingsNav } from '@features/settings/SystemSettingsNav';
 import { SystemSettingsForm } from '@features/settings/SystemSettingsForm';
 import { LocalizationForm } from '@features/settings/LocalizationForm';
 import { MaintenanceForm } from '@features/settings/MaintenanceForm';
+import { SecuritySettingsPage } from '@pages/admin/SecuritySettingsPage';
 import type { SystemSettingsSection } from '@features/settings/SystemSettingsNav';
 
 function ComingSoonPanel({ label }: { label: string }) {
@@ -30,7 +31,7 @@ export function SettingsSystemPage() {
         <div className="flex-1 min-w-0 w-full">
           {activeItem === 'general' && <SystemSettingsForm />}
           {activeItem === 'localization' && <LocalizationForm />}
-          {activeItem === 'security' && <ComingSoonPanel label={t('ui.settings.navSecurity')} />}
+          {activeItem === 'security' && <SecuritySettingsPage />}
           {activeItem === 'maintenance' && <MaintenanceForm />}
         </div>
       </div>

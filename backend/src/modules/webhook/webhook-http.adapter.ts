@@ -71,6 +71,10 @@ export async function sendWebhookRequest(
   payload: Record<string, unknown>,
   signature: string,
 ): Promise<DeliveryResult> {
+  if (new URL(targetUrl).protocol !== 'https:') {
+    throw new Error(`Webhook target must use HTTPS; received ${new URL(targetUrl).protocol}`);
+  }
+
   const policy = getPolicyForEndpoint(webhookId);
   const start = Date.now();
 

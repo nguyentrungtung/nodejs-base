@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { useNavigation } from 'react-router-dom';
+import { useProgressStore } from '@shared/hooks/useProgressStore';
 
 export function TopProgressBar() {
   const isFetching = useIsFetching();
   const isMutating = useIsMutating();
   const navigation = useNavigation();
+  const isLazyLoading = useProgressStore((state) => state.isLazyLoading);
 
   const isNavigating = navigation.state === 'loading';
-  const isGlobalLoading = isFetching > 0 || isMutating > 0 || isNavigating;
+  const isGlobalLoading = isFetching > 0 || isMutating > 0 || isNavigating || isLazyLoading;
 
   const [progress, setProgress] = useState(0);
   const [visible, setVisible] = useState(false);

@@ -1,5 +1,5 @@
 import { Storage, Bucket } from '@google-cloud/storage';
-import { FileStorage, UploadMeta, StoredFile } from '../storage.types';
+import { FileStorage, UploadMeta, StoredFile, PresignedUploadResult } from '../storage.types';
 
 export interface GcsAdapterConfig {
   bucket: string;
@@ -54,5 +54,18 @@ export class GcsFileStorageAdapter implements FileStorage {
       expires: Date.now() + expiresInSeconds * 1000,
     });
     return url;
+  }
+
+  async generatePresignedUploadUrl(originalName: string, mimeType: string, _sizeBytes: number, ttl: number): Promise<PresignedUploadResult> {
+    const key = `uploads/${Date.now()}-${originalName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const [uploadUrl] = await this.bucket.file(key).getSignedUrl({
+      action: 'write',
+      expires: Date.now() + ttl * 1000,
+      contentType: mimeType,
+    });
+    const publicUrl = this.isPublic
+      ? `https://storage.googleapis.com/${this.bucket.name}/${key}`
+      : null;
+    return { uploadUrl, key, publicUrl, provider: 'gcs' };
   }
 }

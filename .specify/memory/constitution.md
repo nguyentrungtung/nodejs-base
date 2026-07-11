@@ -127,6 +127,28 @@ src/
 ```
 Imports flow upward only: `shared → entities → features → widgets → pages → app`.
 
+**Shared UI Component Registry** — trước khi tạo component mới trong `shared/ui/`, kiểm tra danh sách này:
+
+| Component | File | Khi nào dùng |
+|-----------|------|--------------|
+| `Button` | `shared/ui/button.tsx` | Mọi nút bấm |
+| `Input` | `shared/ui/input.tsx` | Text input |
+| `Dialog` / `DialogContent` | `shared/ui/dialog.tsx` | Modal/dialog cơ bản |
+| `Tabs` / `TabsList` / `TabsTrigger` | `shared/ui/tabs.tsx` | Tab navigation |
+| `ConfirmDialog` | `shared/ui/ConfirmDialog.tsx` | Confirm trước khi xoá/hành động không hồi phục |
+| `DataTable` | `shared/ui/data-table.tsx` | Bảng dữ liệu có sort/filter |
+| `Can` | `shared/ui/Can.tsx` | Ẩn/hiện UI theo permission |
+| `ExportButton` | `shared/ui/ExportButton.tsx` | Nút export Excel/CSV |
+| `MediaPickerDialog` | `shared/ui/MediaPickerDialog.tsx` | Chọn hoặc upload ảnh từ media library; dùng khi bất kỳ feature nào cần nhúng ảnh vào nội dung. Props: `open`, `onClose`, `onSelect(url: string)`. Phụ thuộc: `entities/file/file.api` (useFiles, useUploadFile). |
+| `StatusBadge` | `shared/ui/StatusBadge.tsx` | Badge trạng thái |
+| `BreadcrumbNav` | `shared/ui/BreadcrumbNav.tsx` | Breadcrumb navigation |
+| `ChartCard` | `shared/ui/charts/ChartCard.tsx` | Wrapper card cho chart: loading skeleton, empty state, title/description |
+| `TrendLineChart` | `shared/ui/charts/TrendLineChart.tsx` | Area chart cho time-series data (ngày → số lượng) |
+| `CategoryBarChart` | `shared/ui/charts/CategoryBarChart.tsx` | Bar chart dọc/ngang cho categorical data; hỗ trợ unit `bytes` |
+| `ProportionDonutChart` | `shared/ui/charts/ProportionDonutChart.tsx` | Donut/Pie chart cho tỷ lệ phần; hỗ trợ unit `bytes` |
+
+> **Quy tắc**: Component vào `shared/ui/` khi (a) ≥2 feature dùng chung hoặc (b) là primitive UI không mang business logic. Component mang business logic của 1 feature → đặt trong `features/<name>/ui/`. Mọi component trong `shared/ui/` PHẢI được export qua `shared/ui/index.ts`.
+
 ### P5 — Repository Pattern
 - Every data access goes through a Repository class.
 - Repository methods return domain types, never raw Prisma types — keeps service layer DB-agnostic.
@@ -376,8 +398,8 @@ Settings service đọc từ Redis cache trước, fallback về DB — logic n�
 - **Column naming**: `snake_case` in DB (`@map("created_at")`), `camelCase` in TS code.
 - **Mandatory columns**: `id` (UUID v4 default), `created_at`, `updated_at`, `created_by`, `updated_by`.
 - **Soft delete**: `deleted_at TIMESTAMP NULL`. Use a global Prisma middleware to filter `deleted_at IS NULL` by default.
-- **Foreign keys**: explicitly declared with onDelete strategy documented.
-- **Indexes**: every FK column indexed; columns used in WHERE/ORDER BY indexed.
+- **Foreign keys**: **KHÔNG dùng physical FK constraints** trong database. Relations khai báo trong Prisma schema để ORM biết cách join/query — KHÔNG sinh SQL `REFERENCES ... ON DELETE`. Set `relationMode = "prisma"` trong datasource block. Delete cascades thực thi bằng step-by-step pipeline ở service layer (xem P34).
+- **Indexes**: every FK column indexed manually (Prisma `@@index` — bắt buộc khi `relationMode="prisma"`); columns used in WHERE/ORDER BY indexed.
 - **Audit log**: table `tbl_audit_logs` for sensitive mutations.
 
 ### P10 — Migration — Mandatory
@@ -639,19 +661,23 @@ CREATE TABLE tbl_permissions (
 
 -- Many-to-many: which permissions belong to which role
 CREATE TABLE tbl_role_permissions (
-    role_id UUID NOT NULL REFERENCES tbl_roles(id) ON DELETE CASCADE,
-    permission_id UUID NOT NULL REFERENCES tbl_permissions(id) ON DELETE CASCADE,
+    role_id UUID NOT NULL,         -- NO physical FK (P34)
+    permission_id UUID NOT NULL,   -- NO physical FK (P34)
     PRIMARY KEY (role_id, permission_id)
 );
+CREATE INDEX idx_role_permissions_role_id ON tbl_role_permissions(role_id);
+CREATE INDEX idx_role_permissions_permission_id ON tbl_role_permissions(permission_id);
 
 -- Many-to-many: which roles are assigned to which user
 CREATE TABLE tbl_user_roles (
-    user_id UUID NOT NULL REFERENCES tbl_users(id) ON DELETE CASCADE,
-    role_id UUID NOT NULL REFERENCES tbl_roles(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL,         -- NO physical FK (P34)
+    role_id UUID NOT NULL,         -- NO physical FK (P34)
     assigned_at TIMESTAMPTZ DEFAULT NOW(),
-    assigned_by UUID REFERENCES tbl_users(id),
+    assigned_by UUID,              -- NO physical FK (P34)
     PRIMARY KEY (user_id, role_id)
 );
+CREATE INDEX idx_user_roles_user_id ON tbl_user_roles(user_id);
+CREATE INDEX idx_user_roles_role_id ON tbl_user_roles(role_id);
 ```
 
 **How permissions flow into the JWT**:
@@ -1659,6 +1685,178 @@ All admin pages that belong to a **nested route hierarchy** MUST display a bread
 
 ---
 
+### P34 — Logical Relational Integrity (No Physical Foreign Keys)
+
+**Tuyên ngôn**: Không dùng khoá ngoại vật lý (physical FK constraints) trong database. Mọi ràng buộc quan hệ được thực thi ở tầng ORM/code. Cache luôn dùng Redis — không có ngoại lệ.
+
+#### Lý do (Why)
+
+| Vấn đề với Physical FK | Giải pháp Logic FK |
+|---|---|
+| Khó scale sang sharding / multi-tenant | Không có DB-level coupling giữa bảng |
+| Deadlock khi batch insert/delete ở tải cao | Delete pipeline kiểm soát thứ tự, không lock chéo |
+| Cản trở tách microservices (cross-DB FK không thể tồn tại) | Mỗi service owns data riêng, không FK cross-boundary |
+| `ON DELETE CASCADE` ẩn side-effect — khó debug và khó audit | Pipeline rõ ràng, từng bước có thể log + retry |
+| ORM đã xử lý join/query — physical FK chỉ còn là constraint dư thừa | `relationMode = "prisma"` thay thế hoàn toàn |
+
+---
+
+#### 34.1 — Prisma Configuration (Bắt buộc)
+
+```prisma
+// prisma/schema.prisma
+datasource db {
+  provider     = "postgresql"
+  url          = env("DATABASE_URL")
+  relationMode = "prisma"   // ← KHÔNG sinh FK constraint vào DB
+}
+```
+
+Với `relationMode = "prisma"`:
+- Prisma vẫn biết quan hệ giữa các model → `include`, `select`, typed queries hoạt động bình thường.
+- Migration SQL sinh ra **không có** `REFERENCES ... ON DELETE ...`.
+- Index trên FK column PHẢI tạo thủ công — Prisma cảnh báo nếu thiếu.
+
+```prisma
+// ✅ ĐÚNG — khai báo relation để ORM biết cách join, không có FK vật lý
+model Order {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])  // ORM-only, no FK in DB
+  @@index([userId])  // MANDATORY — thủ công vì không có FK tự sinh index
+  @@map("tbl_orders")
+}
+
+// ❌ SAI — khai báo onDelete với relationMode="prisma" gây nhầm lẫn (bị bỏ qua ở DB)
+model Order {
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Với relationMode="prisma", onDelete bị ignore ở DB. Không khai báo để tránh nhầm.
+}
+```
+
+**AI agent phải kiểm tra**: mọi model mới có `@relation` PHẢI có `@@index([fkColumn])` tương ứng. Thiếu index = **blocker**.
+
+---
+
+#### 34.2 — Delete Pipeline Pattern (Thay thế ON DELETE CASCADE)
+
+Khi xoá một entity có entity con, PHẢI thực hiện theo thứ tự từ lá đến gốc — từng bước explicit. Pattern gọi là **DeletePipeline**.
+
+```ts
+// ✅ ĐÚNG — service-layer delete pipeline
+// modules/user/user.service.ts
+export async function deleteUser(userId: string, requestedBy: string): Promise<void> {
+  // Step 1: Security — thu hồi sessions trước (không để zombie session)
+  await sessionRepo.deleteByUserId(userId);
+  await redis.del(`user:session:${userId}`);
+
+  // Step 2: Junction tables — xoá trước khi xoá parent
+  await userRoleRepo.deleteByUserId(userId);
+
+  // Step 3: Child records — soft delete
+  await orderRepo.softDeleteByUserId(userId);
+  await notificationRepo.removeByUserId(userId);
+
+  // Step 4: Parent record — soft delete cuối cùng
+  await userRepo.softDelete(userId, requestedBy);
+
+  // Step 5: Cache invalidation
+  await redis.del(`user:${userId}`);
+  await redis.del(`user:permissions:${userId}`);
+
+  // Step 6: Emit domain event (sau khi tất cả DB ops hoàn thành)
+  eventBus.emit('UserDeleted', { userId });
+}
+```
+
+**Rules cho Delete Pipeline:**
+
+| Rule | Mô tả |
+|------|-------|
+| **Thứ tự** | Junction tables → child records → parent record. Không bao giờ xoá parent trước. |
+| **Logging** | Mỗi step có thể log riêng → dễ debug khi pipeline fail giữa chừng. |
+| **Atomic** | Nếu cần all-or-nothing: wrap trong `prisma.$transaction([...ops], { isolationLevel: 'Serializable' })` (array mode — không dùng interactive transaction vì dễ deadlock). |
+| **Retry** | Pipeline dài (> 5 steps) hoặc liên quan nhiều module → enqueue BullMQ job (P29) để retry từng bước khi fail. |
+| **Idempotent** | Job handler PHẢI check `if (entity.deletedAt) return;` — an toàn khi chạy lại. |
+
+```ts
+// Delete pipeline phức tạp → queue để retry
+await jobDispatcher.enqueue('user.delete-account', { userId, requestedBy }, {
+  priority: 'high',
+  attempts: 3,
+});
+
+// modules/user/user.jobs.ts — idempotent handler
+'user.delete-account': async (job: Job) => {
+  const { userId, requestedBy } = job.data;
+  const user = await userRepo.findById(userId);
+  if (!user || user.deletedAt) return; // đã xoá rồi — skip
+  await executeDeletePipeline(userId, requestedBy);
+},
+```
+
+---
+
+#### 34.3 — Cache Standard — Redis Only
+
+Redis là **lựa chọn duy nhất** cho caching trong stack này. Không dùng in-memory Map, `node-cache`, Memcached, hay bất kỳ provider nào khác.
+
+**Lý do**: Multi-instance app servers đọc cùng 1 Redis → cache nhất quán. Redis đã có trong stack (BullMQ, token blacklist, session). TTL + keyspace notifications built-in.
+
+**Cache key convention** (`module:entity:id`):
+
+```ts
+// ✅ ĐÚNG — có namespace rõ ràng
+`user:${userId}`                    // user profile
+`user:permissions:${userId}`        // permission list — TTL khớp JWT
+`settings:${key}`                   // dynamic settings
+`token:blacklist`                   // SET of revoked JTIs
+`user:session:${userId}`            // session metadata
+
+// ❌ SAI — không có namespace
+`cache:${userId}`
+`${userId}`
+```
+
+**TTL standards** — khai báo trong `common/constants/cache.constant.ts`:
+
+```ts
+export const CACHE_TTL = {
+  USER_PROFILE:     300,    // 5 min
+  PERMISSIONS:      900,    // 15 min — khớp với JWT access token TTL (P18)
+  SETTINGS:         300,    // 5 min
+  SETTINGS_PUBLIC:  60,     // 1 min — frontend poll mỗi refresh
+  STATIC_REF_DATA:  3600,   // 1 hour — currencies, countries, etc.
+} as const;
+```
+
+**Cache invalidation — bắt buộc sau mọi write**:
+
+```ts
+// Sau update → xoá cache ngay
+await userRepo.update(userId, data);
+await redis.del(`user:${userId}`);
+await redis.del(`user:permissions:${userId}`); // nếu roles thay đổi
+```
+
+**Không bao giờ tạo `new Redis()` trong service/repository.** Import singleton từ `common/cache/redis.ts` (xem P6).
+
+---
+
+#### 34.4 — AI Agent Checklist cho P34
+
+Trước khi submit code, AI agent PHẢI kiểm tra:
+
+- [ ] `datasource db { relationMode = "prisma" }` đã có trong `schema.prisma`.
+- [ ] Mọi `@relation` field có `@@index([fkColumn])` tương ứng.
+- [ ] Không có `onDelete: Cascade` hoặc `onDelete: SetNull` trong `@relation` (gây nhầm với intent).
+- [ ] Không có `REFERENCES ... ON DELETE` trong migration SQL (chạy `grep -r "REFERENCES" prisma/migrations/`).
+- [ ] Delete operations dùng explicit pipeline, không dựa vào DB cascade.
+- [ ] Cache key dùng format `module:entity:id`, TTL từ `CACHE_TTL` constant.
+- [ ] Cache invalidated sau mọi write operation.
+
+---
+
 ## 6. Constitution Amendment Log
 
 | Version | Date       | Change summary                | Author |
@@ -1666,3 +1864,4 @@ All admin pages that belong to a **nested route hierarchy** MUST display a bread
 | 1.0     | YYYY-MM-DD | Initial constitution created  | [name] |
 | 1.1     | 2026-06-30 | P2: strengthen module boundary — forbidden import patterns, barrel export rules, circular dep strategy. P7: add decision tree (index.ts vs event bus vs queue), anti-patterns, settings special case, how to add new events. P32 new: Module Boundary Enforcement checklist with grep command, 5 violation categories, service layer purity rules. | Tung |
 | 1.2     | 2026-07-01 | P16.1 new: Frontend i18n mandate — all user-facing strings MUST use `useTranslation()`/`t()`, hardcoded display text is a blocker, all 3 locale files must be updated simultaneously. P33 new: Breadcrumb Navigation — all nested-route admin pages must use `BreadcrumbNav`, breadcrumb replaces standalone Back buttons, labels must be i18n keys. | Tung |
+| 1.3     | 2026-07-07 | P9 updated: physical FK constraints banned — `relationMode="prisma"`, manual `@@index` on all FK columns mandatory. P19.3 updated: RBAC junction tables rewritten without `REFERENCES ... ON DELETE CASCADE`. P34 new: Logical Relational Integrity — no physical FKs, Delete Pipeline pattern (step-by-step service-layer cascade), Redis-only cache standard with key naming convention and CACHE_TTL constants, AI agent checklist. | Tung |

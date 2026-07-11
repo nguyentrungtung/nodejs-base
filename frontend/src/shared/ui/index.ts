@@ -9,3 +9,5 @@ export { BreadcrumbNav } from './BreadcrumbNav';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ThemeToggle } from './ThemeToggle';
 export { ExportButton } from './ExportButton';
+export { MediaPickerDialog } from './MediaPickerDialog';
+export { ChartCard, TrendLineChart, CategoryBarChart, ProportionDonutChart } from './charts';

@@ -33,6 +33,11 @@ export const authController = {
         ipAddress: req.ip,
         deviceInfo: req.headers['user-agent'],
       });
+      // MFA challenge — return without tokens
+      if ('mfaRequired' in result || 'requires2faSetup' in result) {
+        res.status(200).json(success(result));
+        return;
+      }
       res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOptions(req));
       const { refreshToken: _rt, ...body } = result;
       res.status(200).json(success(body));
@@ -108,6 +113,20 @@ export const authController = {
     try {
       await authService.verifyEmail(req.body);
       res.status(200).json(success({ message: 'Email verified successfully' }));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async verify2fa(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await authService.completeMfaLogin(req.body, {
+        ipAddress: req.ip,
+        deviceInfo: req.headers['user-agent'],
+      });
+      res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOptions(req));
+      const { refreshToken: _rt, ...body } = result;
+      res.status(200).json(success(body));
     } catch (error) {
       next(error);
     }

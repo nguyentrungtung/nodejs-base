@@ -27,6 +27,8 @@ const permissions = [
   { code: 'maintenance.bypass', module: 'system', description: 'Bypass maintenance mode' },
   { code: 'queue.read', module: 'queue', description: 'View queue stats, job details, scheduled jobs, reports' },
   { code: 'queue.manage', module: 'queue', description: 'Retry/remove jobs, drain queues, update schedules, trigger jobs' },
+  { code: 'analytics.view', module: 'analytics', description: 'View dashboard charts and analytics reports' },
+  { code: 'analytics.export', module: 'analytics', description: 'Export analytics reports to Excel' },
 ];
 
 export async function seed01Permissions() {

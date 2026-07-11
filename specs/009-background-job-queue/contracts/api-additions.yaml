@@ -1,11 +1,21 @@
 openapi: "3.1.0"
 info:
   title: Background Job Queue Manager — API Additions
-  version: "1.0.0"
+  version: "2.0.0"
   description: |
     New endpoints added to the existing API for queue monitoring and scheduled job management.
     All endpoints require authentication (Bearer JWT) and are protected by RBAC.
     Base URL: /api/v1
+
+    v2 changes (2026-07-05):
+    - POST /admin/scheduled-jobs — create new scheduled job (handler validated against HANDLER_REGISTRY)
+    - DELETE /admin/scheduled-jobs/{id} — delete user-created jobs (isSystem=true returns 422)
+    - GET /admin/queue-handlers — list all registered handler keys for UI dropdown
+    - GET /admin/scheduled-jobs/{id}/execution-logs — per-job execution history (new tbl_job_execution_logs)
+    - PATCH /admin/scheduled-jobs/{id} — updated to accept maxAttempts and description fields
+    - ScheduledJob schema updated: added maxAttempts, isSystem fields
+    - Error message for invalid cron updated (cron-parser semantic validation)
+    - Bull Board (/admin/queue-board) restricted to SUPER_ADMIN role only
 
 tags:
   - name: Queue Stats
@@ -14,6 +24,10 @@ tags:
     description: Individual job operations (requires queue.read for GET, queue.manage for mutations)
   - name: Scheduled Jobs
     description: Recurring job schedule management (requires queue.read for GET, queue.manage for mutations)
+  - name: Handler Registry
+    description: Registered job handler keys (requires queue.read)
+  - name: Execution History
+    description: Per-job execution logs (requires queue.read)
   - name: Reports
     description: Generated report records (requires queue.read)
 
@@ -222,6 +236,35 @@ paths:
                   code: QUEUE_JOB_NOT_FAILED
                   message: "Job is not in failed state"
 
+  # ── Handler Registry ─────────────────────────────────────────────────────────
+
+  /admin/queue-handlers:
+    get:
+      tags: [Handler Registry]
+      summary: List all registered job handler keys
+      description: |
+        Returns the list of handler keys registered in the server-side HANDLER_REGISTRY.
+        These are the only valid values for the `jobName` field when creating a scheduled job.
+        Requires queue.read.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Handler keys list
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  handlers:
+                    - "report.generate-nightly"
+                    - "lifecycle.evaluate-users"
+                    - "maintenance.cleanup-expired"
+                    - "maintenance.alert-dlq"
+                    - "event-calendar.process-notifications"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   # ── Scheduled Jobs ────────────────────────────────────────────────────────────
 
   /admin/scheduled-jobs:
@@ -247,10 +290,114 @@ paths:
                     cronExpression: "0 2 * * *"
                     queueName: "low"
                     jobName: "report.generate-nightly"
+                    maxAttempts: 3
                     enabled: true
+                    isSystem: true
                     lastRunAt: "2026-07-01T02:00:00.000Z"
                     lastRunSuccess: true
                     nextRunAt: "2026-07-02T02:00:00.000Z"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+    post:
+      tags: [Scheduled Jobs]
+      summary: Create a new scheduled job
+      description: |
+        Creates a new recurring scheduled job. The `jobName` must be a key registered in the
+        server-side HANDLER_REGISTRY (see GET /admin/queue-handlers). The server validates the key
+        and returns 422 if it is not registered.
+
+        Security guarantee: the system NEVER passes jobName to require(), exec(), eval(),
+        or child_process. File upload for handlers is prohibited. Only HANDLER_REGISTRY keys
+        can be used.
+
+        Requires queue.manage.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, displayName, jobName, queueName, cronExpression]
+              properties:
+                name:
+                  type: string
+                  pattern: "^[a-z0-9-]+$"
+                  minLength: 3
+                  maxLength: 100
+                  example: "my-custom-report"
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  example: "My Custom Report"
+                jobName:
+                  type: string
+                  description: Handler key from HANDLER_REGISTRY. Use GET /admin/queue-handlers to list valid values.
+                  example: "report.generate-nightly"
+                queueName:
+                  type: string
+                  enum: [mail, notification, low, event-calendar, lifecycle]
+                  example: low
+                cronExpression:
+                  type: string
+                  description: 5-part cron. Validated semantically via cron-parser (e.g., "0 99 * * *" is rejected).
+                  example: "0 6 * * *"
+                maxAttempts:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 3
+                  example: 2
+                description:
+                  type: string
+                  maxLength: 500
+                  example: "My custom report job"
+                jobData:
+                  type: object
+                  description: Static JSON payload injected as job data each run.
+                  default: {}
+      responses:
+        "201":
+          description: Scheduled job created
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  id: "uuid-new"
+                  name: "my-custom-report"
+                  displayName: "My Custom Report"
+                  cronExpression: "0 6 * * *"
+                  queueName: "low"
+                  jobName: "report.generate-nightly"
+                  maxAttempts: 2
+                  enabled: true
+                  isSystem: false
+                  createdAt: "2026-07-05T10:00:00.000Z"
+        "400":
+          description: Invalid cron expression (semantic validation failure)
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: "Invalid cron expression — out-of-range field or invalid syntax"
+                  details:
+                    - field: cronExpression
+                      message: "Invalid cron expression — out-of-range field or invalid syntax"
+        "422":
+          description: Handler key not registered in HANDLER_REGISTRY
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: UNPROCESSABLE_ENTITY
+                  message: "Handler 'unknown.handler' is not registered. Valid handlers: report.generate-nightly, lifecycle.evaluate-users, ..."
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -271,14 +418,42 @@ paths:
                 $ref: "#/components/schemas/SuccessResponse"
         "404": { $ref: "#/components/responses/NotFound" }
 
+    delete:
+      tags: [Scheduled Jobs]
+      summary: Delete a scheduled job (user-created only)
+      description: |
+        Permanently deletes a scheduled job and all its execution logs (CASCADE).
+        System jobs (isSystem=true) cannot be deleted and return 422.
+        Requires queue.manage.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/scheduledJobId"
+      responses:
+        "204":
+          description: Job deleted
+        "422":
+          description: Cannot delete system jobs
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: UNPROCESSABLE_ENTITY
+                  message: "System jobs cannot be deleted via API"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
     patch:
       tags: [Scheduled Jobs]
-      summary: Update a scheduled job (cron expression or enabled status)
+      summary: Update a scheduled job (cron expression, retry count, enabled status, description)
       description: |
         Changes take effect immediately:
         - Updating cronExpression calls BullMQ `upsertJobScheduler` with the new pattern.
         - Setting enabled=false calls `removeJobScheduler` (pauses without deleting).
         - Setting enabled=true re-registers the job with BullMQ.
+        - maxAttempts is stored in DB and used on next enqueue (not retroactive for in-flight jobs).
+        - cronExpression is validated semantically via cron-parser (not just regex).
         Requires queue.manage.
       security:
         - bearerAuth: []
@@ -293,17 +468,30 @@ paths:
               properties:
                 cronExpression:
                   type: string
-                  description: 5-part cron expression (min hr dom mon dow)
+                  description: 5-part cron, validated semantically via cron-parser
                   example: "0 3 * * *"
+                maxAttempts:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  example: 5
                 enabled:
                   type: boolean
                   example: false
+                description:
+                  type: string
+                  maxLength: 500
+                  example: "Updated description"
               minProperties: 1
             examples:
               updateCron:
                 summary: Change cron expression
                 value:
                   cronExpression: "0 3 * * *"
+              updateRetry:
+                summary: Update retry count
+                value:
+                  maxAttempts: 5
               disable:
                 summary: Disable schedule
                 value:
@@ -322,20 +510,21 @@ paths:
                 data:
                   id: "uuid-001"
                   cronExpression: "0 3 * * *"
+                  maxAttempts: 5
                   enabled: true
                   nextRunAt: "2026-07-03T03:00:00.000Z"
         "400":
-          description: Invalid cron expression
+          description: Invalid cron expression (semantic validation)
           content:
             application/json:
               example:
                 success: false
                 error:
                   code: VALIDATION_ERROR
-                  message: "Must be 5-part cron (min hr dom mon dow)"
+                  message: "Invalid cron expression — out-of-range field or invalid syntax"
                   details:
                     - field: cronExpression
-                      message: "Must be 5-part cron (min hr dom mon dow)"
+                      message: "Invalid cron expression — out-of-range field or invalid syntax"
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
@@ -362,6 +551,66 @@ paths:
                   queueName: "low"
                   jobName: "report.generate-nightly"
                   triggeredBy: "admin-uuid-123"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ── Execution History ─────────────────────────────────────────────────────────
+
+  /admin/scheduled-jobs/{id}/execution-logs:
+    get:
+      tags: [Execution History]
+      summary: List execution history for a scheduled job
+      description: |
+        Returns execution log rows for the specified scheduled job, ordered newest first.
+        Each row represents one run: start time, duration, success status, and sanitized error.
+        Error messages have absolute paths replaced with [path] and are capped at 10 stack lines.
+        Requires queue.read.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/scheduledJobId"
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated execution log list
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  - id: "log-uuid-001"
+                    scheduledJobId: "uuid-001"
+                    startedAt: "2026-07-05T02:00:00.000Z"
+                    finishedAt: "2026-07-05T02:00:35.123Z"
+                    durationMs: 35123
+                    success: true
+                    errorMessage: null
+                    triggeredBy: "scheduled"
+                  - id: "log-uuid-002"
+                    scheduledJobId: "uuid-001"
+                    startedAt: "2026-07-04T02:00:00.000Z"
+                    finishedAt: "2026-07-04T02:00:01.500Z"
+                    durationMs: 1500
+                    success: false
+                    errorMessage: "Error: connect ECONNREFUSED [path]:5432\n  at Object.connect ([path]/node_modules/pg/lib/connection.js:54:15)\n  at [path]/src/..."
+                    triggeredBy: "scheduled"
+                meta:
+                  page: 1
+                  size: 20
+                  total: 42
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 

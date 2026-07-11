@@ -34,6 +34,19 @@ export interface RegisterResult {
   message: string;
 }
 
+export interface MfaChallengeResponse {
+  mfaRequired: true;
+  challengeToken: string;
+}
+
+export interface MfaSetupRequiredResponse {
+  requires2faSetup: true;
+  setupToken: string;
+  message: string;
+}
+
+export type LoginResult = TokenPair | MfaChallengeResponse | MfaSetupRequiredResponse;
+
 export type OAuthProviderName = 'google' | 'facebook';
 
 export interface OAuthProfile {

@@ -166,6 +166,89 @@ storageRouter.get(
 
 /**
  * @swagger
+ * /api/v1/files/upload-config:
+ *   get:
+ *     summary: Get upload method for the active storage provider (multipart vs presigned)
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: "{method: 'multipart'|'presigned', provider: string}"
+ */
+storageRouter.get(
+  '/upload-config',
+  authMiddleware,
+  storageController.getUploadConfig
+);
+
+/**
+ * @swagger
+ * /api/v1/files/presign-upload:
+ *   post:
+ *     summary: "Phase 1 — Get a presigned PUT URL for direct client-to-S3/GCS upload"
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [originalName, mimeType, sizeBytes]
+ *             properties:
+ *               originalName: { type: string }
+ *               mimeType: { type: string }
+ *               sizeBytes: { type: integer }
+ *               folderId: { type: string, nullable: true }
+ *     responses:
+ *       200:
+ *         description: "{uploadUrl, key, publicUrl, provider, expiresAt}"
+ */
+storageRouter.post(
+  '/presign-upload',
+  authMiddleware,
+  requirePermission('storage.upload'),
+  storageController.initiatePresignedUpload
+);
+
+/**
+ * @swagger
+ * /api/v1/files/confirm-upload:
+ *   post:
+ *     summary: "Phase 2 — After direct upload, register the file record in the database"
+ *     tags: [Storage]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [key, originalName, mimeType, sizeBytes, provider]
+ *             properties:
+ *               key: { type: string }
+ *               originalName: { type: string }
+ *               mimeType: { type: string }
+ *               sizeBytes: { type: integer }
+ *               provider: { type: string }
+ *               publicUrl: { type: string, nullable: true }
+ *               folderId: { type: string, nullable: true }
+ *     responses:
+ *       201:
+ *         description: FileMeta record
+ */
+storageRouter.post(
+  '/confirm-upload',
+  authMiddleware,
+  requirePermission('storage.upload'),
+  storageController.confirmPresignedUpload
+);
+
+/**
+ * @swagger
  * /api/v1/files/{id}:
  *   get:
  *     summary: Get file metadata by ID

@@ -54,6 +54,7 @@
   "ui": {
     "sidebar": {
       "dashboard": "Tableau de bord",
+      "reports": "Rapports",
       "media": "Médias",
       "audit": "Journal d'audit",
       "settings": "Paramètres",

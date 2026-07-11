@@ -1,6 +1,8 @@
 # Implementation Plan: Background Job Queue Manager
 
-**Branch**: `009-background-job-queue` | **Date**: 2026-07-02 | **Spec**: [spec.md](./spec.md)
+**Branch**: `009-background-job-queue` | **Date**: 2026-07-05 | **Spec**: [spec.md](./spec.md)
+
+**Revision**: v2 — regenerated after `/speckit-analyze` findings. Incorporates HANDLER_REGISTRY security pattern, JobExecutionLog table, per-job retry, DLQ alert handler, module boundary fixes, semantic cron validation, and Create Job UI.
 
 **Input**: Feature specification from `specs/009-background-job-queue/spec.md`
 
@@ -8,9 +10,17 @@
 
 ## Summary
 
-Extends the existing BullMQ-based queue foundation into a fully featured, production-ready background job system. The core deliverable is an enhanced `JobDispatcher` interface with complete retry/timeout/error-handling config, a DB-persisted scheduler registry replacing hardcoded cron expressions, a new `queue` module exposing admin REST endpoints, built-in periodic jobs (nightly report, user lifecycle, maintenance cleanup), and a frontend admin dashboard for real-time queue monitoring and schedule management.
+Extends the existing BullMQ-based queue foundation into a fully featured, production-ready background job system. Core deliverables:
 
-**User input focus**: modular queue, design-pattern `JobDispatcher` interface, adapters, connection management, settings, retry, timeout, errors — all unified so any module can use the queue via one consistent pattern.
+1. **Enhanced `JobDispatcher`** with full retry/timeout/backoff config
+2. **`HANDLER_REGISTRY`** — compile-time typed map preventing RCE; admin selects handlers by key, never by path or file upload
+3. **DB-persisted scheduler registry** with per-job `max_attempts` and `is_system` flag
+4. **`tbl_job_execution_logs`** — full execution history per scheduled job (replaces single `last_run_*` columns)
+5. **`queue` admin module** — REST API for queue inspection, schedule CRUD, handler discovery, execution history
+6. **DLQ alert handler** with suppression mechanism
+7. **Module barrel export additions** for auth, user, event-calendar (fixes C1/C2/C3 module boundary violations)
+8. **Frontend admin UI** — Queue Dashboard, Create/Edit Scheduled Jobs, Execution History panel
+9. **Built-in jobs** — nightly report, user lifecycle, maintenance cleanup
 
 ---
 
@@ -20,62 +30,66 @@ Extends the existing BullMQ-based queue foundation into a fully featured, produc
 
 **Primary Dependencies (Backend)**:
 - `bullmq` ^5.8.0 (already installed) — production queue backend
-- `@bull-board/express` + `@bull-board/bullmq` — queue visualization middleware (mounted at `/admin/queues/board`)
-- No new external libraries required for retry/timeout logic — BullMQ handles these natively
+- `cron-parser` — semantic cron validation (add if not installed)
+- `@bull-board/express` + `@bull-board/bullmq` — queue visualization (SUPER_ADMIN only)
 
 **Primary Dependencies (Frontend)**:
-- `@tanstack/react-query` — queue stats polling (SSE or polling every 5s)
-- `react-hook-form` + `zod` — scheduled job CRUD form
+- `@tanstack/react-query` — queue stats polling (5s interval)
+- `react-hook-form` + `zod` — scheduled job create/edit form
 - `shadcn/ui` + Tailwind — existing component library
+- `cronstrue` (already planned) — human-readable cron descriptions
 
 **Storage**:
-- PostgreSQL 15+ (Prisma) — `tbl_scheduled_jobs`, `tbl_job_reports`
-- Redis — BullMQ job storage, queue stats
+- PostgreSQL 15+ (Prisma) — `tbl_scheduled_jobs`, `tbl_job_execution_logs`, `tbl_job_reports`
+- Redis — BullMQ job storage, queue stats, alert suppression state (via tbl_settings)
 
 **Testing**: Jest + Supertest (backend), Vitest + RTL (frontend)
 
 **Target Platform**: Linux server (Docker Compose), existing deployment infrastructure
 
-**Project Type**: Web application (modular monolith — new `queue` module is self-contained)
-
 **Performance Goals**:
 - Queue stat API: p95 < 200ms (Redis reads)
-- Lifecycle job: process 10,000 users in < 5 minutes (batch size 100, async DB queries)
+- Lifecycle job: process 10,000 users in < 5 minutes (batch size 100, async DB)
 - Report job: complete within 2 minutes for typical data volumes
+- Execution history API: p95 < 500ms (indexed Postgres queries)
 
 **Constraints**:
-- Zero changes to existing modules for infrastructure additions — all job handlers in `[module].jobs.ts` stay unchanged
+- Zero changes to existing per-module job handlers (`mail.jobs.ts`, etc.) for infrastructure additions
 - Queue module must not import from business modules (no reverse dependency)
-- BullMQ deduplication handles multi-instance safety for cron jobs (no additional Redis locks needed)
+- BullMQ deduplication handles multi-instance safety; no additional Redis locks needed
+- Handler keys MUST be validated against HANDLER_REGISTRY before persisting or enqueuing (S1/FR-010)
+- Failed job count in Redis capped at 500 per queue (FR-031)
 
 **Scale/Scope**:
 - Queues: 5 named queues (`mail`, `notification`, `low`, `event-calendar`, `lifecycle`)
-- Scheduled jobs: ~5 built-in (configurable at runtime)
-- Report retention: 90 days (configurable via Dynamic Settings)
+- Scheduled jobs: 5 built-in system jobs + unlimited user-created jobs (from HANDLER_REGISTRY keys)
+- Report retention: 90 days; Execution log retention: 90 days
 
 ---
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+*GATE: Must pass before implementation. Re-check after each phase.*
 
 | Principle | Check | Status |
 |-----------|-------|--------|
-| **P2 — Modular Monolith** | New `src/modules/queue/` module is self-contained; no business module imports queue module | ✅ PASS |
-| **P3 — Layered Architecture** | Queue module follows Controller → Service → (no Repository needed for BullMQ) | ✅ PASS |
-| **P6 — Singleton Pattern** | BullMQ Queue instances created once in adapter; not recreated per-request | ✅ PASS |
-| **P7 — Cross-Module Comms** | Queue module exposes public API via `index.ts`; other modules import `jobDispatcher` from `@common/queue` | ✅ PASS |
-| **P9 — DB Standards** | New tables: `tbl_scheduled_jobs`, `tbl_job_reports` with `id`, `created_at`, `updated_at`, `created_by`, `updated_by` | ✅ PASS |
-| **P10 — Migration** | Prisma migration created for new tables; no manual SQL | ✅ PASS |
-| **P11 — Seeder** | New permissions seeded in `01_permissions.ts`; scheduled jobs seeded in new `09_queue.ts` | ✅ PASS |
-| **P12 — REST API** | New routes under `/api/v1/admin/queues` and `/api/v1/admin/scheduled-jobs` | ✅ PASS |
-| **P16.1 — i18n** | All frontend strings use `t('ui.queue.*')` keys; new keys added to all locale files | ✅ PASS |
-| **P17 — Testing** | Unit tests for queue service; integration tests for queue API routes | ✅ PASS |
-| **P18 — RBAC** | `queue.read`, `queue.manage` permissions guard all admin endpoints | ✅ PASS |
-| **P21 — Scaffolding** | `./scripts/scaffold/module.sh queue` run first for module boilerplate | ✅ PASS |
-| **P28 — Resilience** | BullMQ retry + exponential backoff per job; DLQ via `removeOnFail: false` | ✅ PASS |
-| **P29 — Queue Rules** | All 8 Job Design Rules applied: idempotent, serializable payload, retry strategy, DLQ, timeout, priority, naming, cron registry | ✅ PASS |
-| **P30 — Config Strategy** | Cron expressions in `tbl_settings` (dynamic, admin-editable); `QUEUE_DRIVER` in `.env` (infra); job retry counts in code constants | ✅ PASS |
+| **P2 — Modular Monolith** | New `src/modules/queue/` module is self-contained; job handlers use barrel exports for cross-module calls; no reverse dependency | ✅ PASS (after C1/C2/C3 barrel export additions) |
+| **P3 — Layered Architecture** | Queue module: Controller → Service → Repository. Job handlers are in `src/jobs/handlers/` (not in module) | ✅ PASS |
+| **P6 — Singleton Pattern** | BullMQ Queue instances created once in adapter; HANDLER_REGISTRY populated once at startup | ✅ PASS |
+| **P7 — Cross-Module Comms** | Handlers call `deactivateUser()` from user barrel, `revokeExpiredTokens()` from auth barrel, `getUpcomingEventsCount()` from event-calendar barrel — no direct Prisma access to foreign tables | ✅ PASS |
+| **P9 — DB Standards** | New tables: `tbl_scheduled_jobs` (updated), `tbl_job_execution_logs` (new), `tbl_job_reports` — all have `id`, `created_at`, `updated_at` | ✅ PASS |
+| **P10 — Migration** | Prisma migration for new tables and column additions | ✅ PASS |
+| **P11 — Seeder** | Permissions in `01_permissions.ts`; scheduled jobs + settings in new `09_queue.ts` | ✅ PASS |
+| **P12 — REST API** | Routes under `/api/v1/admin/queues`, `/api/v1/admin/scheduled-jobs`, `/api/v1/admin/reports` | ✅ PASS |
+| **P16.1 — i18n** | All frontend strings use `t('ui.queue.*')` keys; all 3 locale files updated | ✅ PASS |
+| **P17 — Testing** | Unit tests for queue service + handler; integration tests for routes | ✅ PASS |
+| **P18 — RBAC** | `queue.read`, `queue.manage` guard all endpoints; Bull Board restricted to `SUPER_ADMIN` | ✅ PASS |
+| **P18 — Security** | HANDLER_REGISTRY validation on every job create/update (FR-009/010); stack traces sanitized (FR-016); cron semantic validation via `cron-parser` (FR-013) | ✅ PASS |
+| **P21 — Scaffolding** | `./scripts/scaffold/module.sh queue` run first | ✅ PASS |
+| **P28 — Resilience** | BullMQ retry + exponential backoff; DLQ via capped `removeOnFail: 500` | ✅ PASS |
+| **P29 — Queue Rules** | All 8 Job Design Rules applied; Rule 8 extended with DB-persisted scheduler registry | ✅ PASS |
+| **P30 — Config Strategy** | Cron expressions + max_attempts in `tbl_scheduled_jobs` (admin-editable); thresholds in `tbl_settings`; `QUEUE_DRIVER` in `.env` | ✅ PASS |
+| **P32 — Module Boundary** | Cross-module Prisma access from job handlers prohibited; must go through barrel exports (R13) | ✅ PASS |
 
 **Violations requiring justification**: None
 
@@ -88,11 +102,11 @@ Extends the existing BullMQ-based queue foundation into a fully featured, produc
 ```text
 specs/009-background-job-queue/
 ├── plan.md              ← This file
-├── research.md          ← Phase 0: library choices, adapter design decisions
-├── data-model.md        ← Phase 1: tbl_scheduled_jobs, tbl_job_reports
-├── quickstart.md        ← Phase 1: how to test each scenario end-to-end
+├── research.md          ← Phase 0: library choices, security decisions (updated v2)
+├── data-model.md        ← Phase 1: tbl_scheduled_jobs (updated), tbl_job_execution_logs (new), tbl_job_reports
+├── quickstart.md        ← Phase 1: verification scenarios A–H
 ├── contracts/
-│   └── api-additions.yaml   ← Phase 1: OpenAPI additions for queue admin endpoints
+│   └── api-additions.yaml   ← Phase 1: OpenAPI additions (updated for new endpoints)
 └── tasks.md             ← Phase 2 output (/speckit-tasks command)
 ```
 
@@ -103,38 +117,49 @@ backend/
 ├── src/
 │   ├── common/
 │   │   └── queue/
-│   │       ├── dispatcher.ts           ← ENHANCE: add schedule(), introspection methods, timeout
-│   │       ├── worker.ts               ← ENHANCE: pass timeout to Worker options
-│   │       ├── index.ts                ← ENHANCE: re-export new types
-│   │       ├── queue-registry.ts       ← NEW: typed queue name constants + default configs
+│   │       ├── dispatcher.ts           ← ENHANCE: add full interface (unchanged from v1 plan)
+│   │       ├── worker.ts               ← ENHANCE: use HANDLER_REGISTRY for routing
+│   │       ├── handler-registry.ts     ← NEW: HANDLER_REGISTRY — registerHandler, getHandler, isValidHandlerKey
+│   │       ├── queue-registry.ts       ← NEW: QUEUES const + QUEUE_DEFAULT_CONFIGS
+│   │       ├── index.ts                ← ENHANCE: re-export new types + HANDLER_REGISTRY helpers
 │   │       └── adapters/
-│   │           ├── bullmq.adapter.ts   ← ENHANCE: add schedule(), listQueues(), getStats(), getJob(),
-│   │           │                              listJobs(), retryJob(), removeJob(), listSchedules()
-│   │           └── memory.adapter.ts   ← ENHANCE: implement new interface methods for tests
-│   ├── modules/
-│   │   └── queue/                      ← NEW: admin module (scaffold first)
-│   │       ├── queue.controller.ts     ← HTTP layer for queue admin
-│   │       ├── queue.service.ts        ← Business logic (delegates to JobDispatcher + repo)
-│   │       ├── queue.repository.ts     ← DB access for tbl_scheduled_jobs, tbl_job_reports
-│   │       ├── queue.routes.ts         ← Express router + RBAC guards
-│   │       ├── queue.schema.ts         ← Zod schemas for request validation
-│   │       ├── queue.types.ts          ← Domain types (QueueStats, JobInfo, ScheduledJob, etc.)
-│   │       └── index.ts                ← Public barrel (exports service functions for other modules)
+│   │           ├── bullmq.adapter.ts   ← ENHANCE: all introspection methods
+│   │           └── memory.adapter.ts   ← ENHANCE: stub all new methods
 │   ├── jobs/
+│   │   ├── register-handlers.ts        ← NEW: registerAllHandlers() called at server startup
 │   │   ├── scheduler.ts               ← REFACTOR: replace hardcoded cron with registry loader
-│   │   ├── scheduler-registry.ts      ← NEW: SchedulerRegistry class (load from DB, upsert on change)
+│   │   ├── scheduler-registry.ts      ← NEW: SchedulerRegistry class + recordRun() writes to tbl_job_execution_logs
 │   │   └── handlers/
-│   │       ├── nightly-report.handler.ts   ← NEW: report aggregation logic
-│   │       ├── user-lifecycle.handler.ts   ← NEW: activate/deactivate users
-│   │       └── maintenance.handler.ts      ← NEW: cleanup expired data
+│   │       ├── nightly-report.handler.ts    ← NEW: uses event-calendar barrel export
+│   │       ├── user-lifecycle.handler.ts    ← NEW: uses user barrel export (deactivateUser/reactivateUser)
+│   │       ├── maintenance.handler.ts       ← NEW: uses auth barrel export (revokeExpiredTokens)
+│   │       └── dlq-alert.handler.ts         ← NEW: DLQ threshold check + alert suppression
+│   ├── modules/
+│   │   ├── queue/                      ← NEW: admin module (scaffold first)
+│   │   │   ├── queue.controller.ts
+│   │   │   ├── queue.service.ts
+│   │   │   ├── queue.repository.ts     ← CRUD for tbl_scheduled_jobs, tbl_job_execution_logs, tbl_job_reports
+│   │   │   ├── queue.routes.ts
+│   │   │   ├── queue.schema.ts         ← includes semantic cron validation via cron-parser
+│   │   │   ├── queue.types.ts
+│   │   │   └── index.ts
+│   │   ├── auth/
+│   │   │   ├── auth.service.ts         ← ADD: revokeExpiredTokens()
+│   │   │   └── index.ts                ← ADD: export { revokeExpiredTokens }
+│   │   ├── user/
+│   │   │   ├── user.service.ts         ← ADD: deactivateUser(), reactivateUser()
+│   │   │   └── index.ts                ← ADD: export { deactivateUser, reactivateUser }
+│   │   └── event-calendar/
+│   │       ├── event-calendar.service.ts  ← ADD: getUpcomingEventsCount()
+│   │       └── index.ts                   ← ADD: export { getUpcomingEventsCount }
 │   └── config/
-│       └── env.config.ts              ← No change (QUEUE_DRIVER already exists)
+│       └── env.config.ts              ← No change
 ├── prisma/
-│   ├── schema.prisma                  ← ADD: ScheduledJob, JobReport models
+│   ├── schema.prisma                  ← ADD: updated ScheduledJob model + JobExecutionLog + JobReport models
 │   ├── migrations/
-│   │   └── 20260702000000_add_queue_tables/ ← NEW migration
+│   │   └── 20260705000000_add_queue_tables_v2/   ← NEW migration (replaces v1 if not yet run)
 │   └── seeds/
-│       └── 09_queue.ts                ← NEW: seed permissions + default scheduled jobs
+│       └── 09_queue.ts                ← NEW: permissions + default scheduled jobs + queue settings
 
 frontend/
 ├── src/
@@ -143,118 +168,143 @@ frontend/
 │   │   │   ├── ui/
 │   │   │   │   ├── QueueList.tsx
 │   │   │   │   ├── JobList.tsx
-│   │   │   │   └── JobDetailDrawer.tsx
+│   │   │   │   └── JobDetailDrawer.tsx        ← stack trace sanitized (10 lines, no abs paths)
 │   │   │   ├── model/
 │   │   │   │   ├── useQueueStats.ts
 │   │   │   │   └── useJobList.ts
-│   │   │   ├── api/
-│   │   │   │   └── queue.api.ts
+│   │   │   ├── api/queue.api.ts
 │   │   │   └── index.ts
 │   │   └── scheduled-jobs/            ← NEW: scheduler management feature
 │   │       ├── ui/
 │   │       │   ├── ScheduledJobList.tsx
-│   │       │   └── ScheduledJobForm.tsx
+│   │       │   ├── ScheduledJobForm.tsx       ← handles BOTH create AND edit
+│   │       │   └── ExecutionHistoryDrawer.tsx ← NEW: execution log panel
 │   │       ├── model/
-│   │       │   └── useScheduledJobs.ts
+│   │       │   ├── useScheduledJobs.ts
+│   │       │   └── useExecutionHistory.ts     ← NEW
 │   │       ├── api/
-│   │       │   └── scheduled-jobs.api.ts
+│   │       │   └── scheduled-jobs.api.ts      ← includes getHandlers(), getExecutionHistory()
 │   │       └── index.ts
 │   ├── entities/
-│   │   └── queue/                     ← NEW: queue entity types
-│   │       ├── index.ts
-│   │       └── types.ts
+│   │   └── queue/
+│   │       ├── types.ts               ← QueueStats, JobInfo, ScheduledJobRecord, JobExecutionLog
+│   │       └── index.ts
 │   ├── pages/
-│   │   ├── QueueDashboardPage.tsx     ← NEW: /admin/queues
-│   │   ├── QueueDetailPage.tsx        ← NEW: /admin/queues/:queueName
-│   │   └── ScheduledJobsPage.tsx      ← NEW: /admin/scheduled-jobs
+│   │   ├── QueueDashboardPage.tsx
+│   │   ├── QueueDetailPage.tsx
+│   │   └── ScheduledJobsPage.tsx      ← includes "Create Job" button
 │   └── shared/
-│       └── i18n/
-│           └── locales/               ← ADD ui.queue.* keys to en.json, vi.json, fr.json
+│       └── i18n/locales/              ← ADD ui.queue.* keys to en.json, vi.json, fr.json
 ```
 
 ---
 
 ## Implementation Phases
 
-### Phase 1 — Enhanced Queue Infrastructure (Core Design Pattern)
+### Phase 1 — Module Barrel Export Additions (Prerequisites)
 
-**Goal**: Complete the `JobDispatcher` abstraction with full retry/timeout/error-handling config so any module can use the queue via one unified pattern. This is the foundation for all subsequent phases.
+**Goal**: Fix C1/C2/C3 module boundary violations BEFORE implementing job handlers. Job handlers must import via barrels, not direct Prisma.
 
-**Scaffold command**:
-```bash
-# No scaffold needed for common/ — enhance existing files
-./scripts/scaffold/module.sh queue   # scaffold admin queue module
+**Why first**: Phases 2–4 depend on these barrel exports existing. Implementing them first keeps subsequent phases clean.
+
+#### 1.1 — Auth module: `revokeExpiredTokens()`
+
+Add to `backend/src/modules/auth/auth.service.ts`:
+```ts
+export async function revokeExpiredTokens(): Promise<{ deletedCount: number }> {
+  const now = new Date();
+  const result = await authRepo.deleteExpiredAndRevokedRefreshTokens(now);
+  logger.info({ deletedCount: result.count }, 'Expired refresh tokens revoked');
+  return { deletedCount: result.count };
+}
 ```
 
-#### 1.1 — Enhanced JobDispatcher Interface (`common/queue/dispatcher.ts`)
+Add to `backend/src/modules/auth/auth.repository.ts`:
+```ts
+async deleteExpiredAndRevokedRefreshTokens(before: Date): Promise<{ count: number }> {
+  const result = await prisma.refreshToken.deleteMany({
+    where: { OR: [{ expiresAt: { lt: before } }, { revokedAt: { not: null } }] }
+  });
+  return { count: result.count };
+}
+```
 
-Extend the existing interface with:
+Export from `backend/src/modules/auth/index.ts`:
+```ts
+export { revokeExpiredTokens } from './auth.service';
+```
+
+#### 1.2 — User module: `deactivateUser()`, `reactivateUser()`
+
+Add to `backend/src/modules/user/user.service.ts`:
+```ts
+export async function deactivateUser(userId: string, reason: string): Promise<void> {
+  const user = await userRepo.findById(userId);
+  if (!user || user.status === 'inactive') return; // idempotent
+  await userRepo.updateStatus(userId, 'inactive');
+  eventBus.emit('UserDeactivated', { userId, reason });
+}
+
+export async function reactivateUser(userId: string): Promise<void> {
+  const user = await userRepo.findById(userId);
+  if (!user || user.status === 'active') return; // idempotent
+  await userRepo.updateStatus(userId, 'active');
+  eventBus.emit('UserReactivated', { userId });
+}
+```
+
+Export from `backend/src/modules/user/index.ts`:
+```ts
+export { deactivateUser, reactivateUser } from './user.service';
+```
+
+#### 1.3 — Event-Calendar module: `getUpcomingEventsCount()`
+
+Add to `backend/src/modules/event-calendar/event-calendar.service.ts`:
+```ts
+export async function getUpcomingEventsCount(daysAhead: number): Promise<number> {
+  const now = new Date();
+  const future = new Date(now.getTime() + daysAhead * 86400_000);
+  return eventCalendarRepo.countEventsInRange(now, future);
+}
+```
+
+Export from `backend/src/modules/event-calendar/index.ts`:
+```ts
+export { getUpcomingEventsCount } from './event-calendar.service';
+```
+
+---
+
+### Phase 2 — Enhanced Queue Infrastructure
+
+**Goal**: Complete the `JobDispatcher` abstraction, implement `HANDLER_REGISTRY`, and update workers to route via registry.
+
+#### 2.1 — HANDLER_REGISTRY (`common/queue/handler-registry.ts`)
+
+New file per R09 design. Provides `registerHandler`, `getHandler`, `isValidHandlerKey`, `getRegisteredHandlerKeys`.
+
+#### 2.2 — Enhanced JobDispatcher Interface (`common/queue/dispatcher.ts`)
+
+Extend the existing interface (same as v1 plan):
 
 ```ts
-// New EnqueueOptions fields
 export interface EnqueueOptions {
   priority?: JobPriority;
-  delay?: number;       // ms before job becomes active
-  attempts?: number;    // max retry attempts (default: 3)
+  delay?: number;
+  attempts?: number;      // ← per-job retry count; overrides queue default
   backoff?: BackoffConfig;
-  timeout?: number;     // ms execution timeout (default: 30_000)
-  jobId?: string;       // deduplication key
-  removeOnComplete?: number | boolean; // keep N completed jobs (default: 100)
-  removeOnFail?: number | boolean;     // false = keep all (DLQ behavior, default)
+  timeout?: number;
+  jobId?: string;
+  removeOnComplete?: number | boolean;
+  removeOnFail?: number | boolean;
 }
 
-export interface BackoffConfig {
-  type: 'exponential' | 'fixed';
-  delay: number; // base delay ms
-}
-
-// Introspection types
-export interface QueueStats {
-  name: string;
-  waiting: number;
-  active: number;
-  completed: number;
-  failed: number;
-  delayed: number;
-  paused: boolean;
-}
-
-export interface JobInfo {
-  id: string;
-  name: string;
-  queue: string;
-  state: 'waiting' | 'active' | 'completed' | 'failed' | 'delayed';
-  data: unknown;
-  progress: number;
-  attemptsMade: number;
-  maxAttempts: number;
-  failedReason?: string;
-  stacktrace?: string[];
-  createdAt: number;
-  processedAt?: number;
-  finishedAt?: number;
-  returnValue?: unknown;
-}
-
-export interface ScheduleInfo {
-  schedulerId: string;
-  pattern: string;
-  queueName: string;
-  jobName: string;
-  nextRun?: Date;
-}
-
-// Extended dispatcher interface
 export interface JobDispatcher {
-  // One-time jobs
   enqueue<T>(queueName: string, jobName: string, data: T, options?: EnqueueOptions): Promise<string>;
   enqueueDelayed<T>(queueName: string, jobName: string, data: T, delayMs: number, options?: Omit<EnqueueOptions, 'delay'>): Promise<string>;
-
-  // Scheduled recurring jobs
   upsertSchedule(schedulerId: string, cron: string, queueName: string, jobName: string, data?: unknown): Promise<void>;
   removeSchedule(schedulerId: string, queueName: string): Promise<void>;
-
-  // Queue introspection (admin operations)
   getQueueStats(queueName: string): Promise<QueueStats>;
   listAllQueues(): Promise<string[]>;
   listJobs(queueName: string, state: JobInfo['state'], page: number, pageSize: number): Promise<JobInfo[]>;
@@ -266,531 +316,622 @@ export interface JobDispatcher {
 }
 ```
 
-#### 1.2 — Queue Registry (`common/queue/queue-registry.ts`)
+#### 2.3 — Queue Registry (`common/queue/queue-registry.ts`)
 
-Centralized registry of all queue names and their default configs. Replaces scattered string literals:
-
+Same as v1 plan. `removeOnFail: 500` (not `false`) — caps DLQ size per FR-031:
 ```ts
-export const QUEUES = {
-  MAIL: 'mail',
-  NOTIFICATION: 'notification',
-  LOW: 'low',
-  EVENT_CALENDAR: 'event-calendar',
-  LIFECYCLE: 'lifecycle',
-} as const;
-
-export type QueueName = typeof QUEUES[keyof typeof QUEUES];
-
 export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
   [QUEUES.MAIL]: {
     attempts: 5,
-    timeout: 30_000,      // 30s — SMTP calls
+    timeout: 30_000,
     backoff: { type: 'exponential', delay: 2_000 },
     removeOnComplete: 200,
-    removeOnFail: false,  // DLQ: keep all failures
+    removeOnFail: 500,   // ← changed from false to cap at 500 (FR-031)
     concurrency: 10,
   },
-  [QUEUES.NOTIFICATION]: {
-    attempts: 3,
-    timeout: 10_000,
-    backoff: { type: 'exponential', delay: 1_000 },
-    removeOnComplete: 500,
-    removeOnFail: false,
-    concurrency: 20,
-  },
-  [QUEUES.LOW]: {
-    attempts: 3,
-    timeout: 300_000,     // 5min — file exports, reports
-    backoff: { type: 'exponential', delay: 5_000 },
-    removeOnComplete: 50,
-    removeOnFail: false,
-    concurrency: 2,
-  },
-  [QUEUES.EVENT_CALENDAR]: {
-    attempts: 3,
-    timeout: 60_000,
-    backoff: { type: 'exponential', delay: 5_000 },
-    removeOnComplete: 50,
-    removeOnFail: false,
-    concurrency: 1,
-  },
-  [QUEUES.LIFECYCLE]: {
-    attempts: 1,          // lifecycle jobs are not retried automatically (admin-triggered retry)
-    timeout: 300_000,     // 5min — batch user processing
-    backoff: { type: 'fixed', delay: 0 },
-    removeOnComplete: 30,
-    removeOnFail: false,
-    concurrency: 1,
-  },
-} as const;
+  // ... other queues with removeOnFail: 500
+};
 ```
 
-#### 1.3 — Enhanced BullMQ Adapter (`common/queue/adapters/bullmq.adapter.ts`)
+#### 2.4 — Enhanced BullMQ Adapter
 
-Implement all new `JobDispatcher` methods using BullMQ v5 APIs:
+Implement all `JobDispatcher` methods. No change from v1 plan except `removeOnFail: 500`.
 
-- `enqueue()` — apply per-job options merged with queue defaults from `QUEUE_DEFAULT_CONFIGS`
-- `upsertSchedule()` / `removeSchedule()` — wrap `queue.upsertJobScheduler()` / `queue.removeJobScheduler()`
-- `getQueueStats()` — use `queue.getJobCounts()` + `queue.isPaused()`
-- `listAllQueues()` — return keys from the internal queues Map
-- `listJobs()` — use `queue.getJobs([state], offset, limit)`
-- `getJob()` — use `queue.getJob(jobId)` + map to `JobInfo`
-- `retryJob()` — `job.retry()`
-- `removeJob()` — `job.remove()`
-- `drainQueue()` — `queue.drain()`
-- `listSchedules()` — `queue.getJobSchedulers()`
+#### 2.5 — Enhanced Memory Adapter
 
-**Error handling pattern** (apply consistently):
-```ts
-// All adapter methods wrap BullMQ calls with structured logging
-try {
-  return await bullmqOperation();
-} catch (err) {
-  logger.error({ queueName, jobId, operation: 'retryJob', error: err.message }, 'Queue operation failed');
-  throw new QueueOperationException(`Failed to retry job ${jobId}: ${err.message}`);
-}
-```
+Same as v1 plan.
 
-#### 1.4 — Enhanced Memory Adapter (`common/queue/adapters/memory.adapter.ts`)
-
-Implement all new interface methods with in-memory stubs suitable for unit tests:
-- `getQueueStats()` — count from in-memory job store
-- `listJobs()` — filter/paginate from in-memory store
-- `retryJob()`, `removeJob()` — manipulate in-memory store
-- `upsertSchedule()` / `removeSchedule()` — store in-memory, no actual scheduling
-- `drainQueue()` — clear in-memory queue
-
-#### 1.5 — Worker Timeout Support (`common/queue/worker.ts`)
-
-Pass `timeout` from queue config to BullMQ Worker options:
+#### 2.6 — Updated Worker with HANDLER_REGISTRY routing (`common/queue/worker.ts`)
 
 ```ts
-export function createWorker(queueName: QueueName, processor: JobProcessor): Worker {
+import { getHandler } from './handler-registry';
+
+export function createWorker(queueName: QueueName, processor?: JobProcessor): Worker {
   const config = QUEUE_DEFAULT_CONFIGS[queueName];
-  const worker = new Worker(queueName, processor, {
+  const worker = new Worker(queueName, async (job) => {
+    if (processor) return processor(job); // explicit processor (legacy + test use)
+    const handler = getHandler(job.name);
+    if (!handler) {
+      logger.warn({ queueName, jobName: job.name }, 'No registered handler — job skipped');
+      return;
+    }
+    await handler(job);
+  }, {
     connection: createBullMQConnection(),
     concurrency: config.concurrency,
-    lockDuration: config.timeout * 2, // heartbeat window > job timeout
+    lockDuration: config.timeout * 2,
+    lockRenewTime: config.timeout / 2,
   });
-  // ...
+  // error + completed events (same as existing)
+  return worker;
 }
 ```
 
-Individual job timeouts are enforced by setting `timeout` in job options during enqueue.
+#### 2.7 — Handler Registration (`jobs/register-handlers.ts`)
+
+```ts
+import { registerHandler } from '@common/queue/handler-registry';
+// import all handlers
+export function registerAllHandlers(): void {
+  registerHandler('report.generate-nightly', generateNightlyReport);
+  registerHandler('lifecycle.evaluate-users', evaluateUserLifecycle);
+  registerHandler('maintenance.cleanup-expired', runMaintenanceCleanup);
+  registerHandler('maintenance.alert-dlq', checkDlqAlert);
+  registerHandler('event-calendar.process-notifications', processEventCalendarNotifications);
+}
+```
+
+Called in `server.ts` before routes mount:
+```ts
+registerAllHandlers(); // ← must be before createWorker() calls
+```
 
 ---
 
-### Phase 2 — Scheduler Registry (DB-Persisted, Runtime-Configurable)
+### Phase 3 — Database & Scheduler Registry
 
-**Goal**: Replace the hardcoded cron in `jobs/scheduler.ts` with a DB-persisted registry that admins can modify at runtime.
+**Goal**: Create DB migration with updated schema, implement SchedulerRegistry with execution log writing.
 
-#### 2.1 — Database Migration
+#### 3.1 — Prisma Schema Additions
 
-New table `tbl_scheduled_jobs`:
-- Stores cron expression, enabled flag, last/next run timestamps
-- See `data-model.md` for full schema
+**Updated `ScheduledJob` model** (adds `maxAttempts`, `isSystem` vs v1):
+```prisma
+model ScheduledJob {
+  id             String    @id @default(uuid()) @map("id")
+  name           String    @unique @map("name")
+  displayName    String    @map("display_name")
+  cronExpression String    @map("cron_expression")
+  queueName      String    @map("queue_name")
+  jobName        String    @map("job_name")           // validated against HANDLER_REGISTRY
+  jobData        Json      @default("{}") @map("job_data")
+  maxAttempts    Int       @default(3) @map("max_attempts")   // NEW: per-job retry count
+  enabled        Boolean   @default(true) @map("enabled")
+  isSystem       Boolean   @default(false) @map("is_system")  // NEW: system jobs not deletable
+  description    String?   @map("description")
+  lastRunAt      DateTime? @map("last_run_at") @db.Timestamptz
+  lastRunSuccess Boolean?  @map("last_run_success")
+  lastRunError   String?   @map("last_run_error")
+  nextRunAt      DateTime? @map("next_run_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?   @map("created_by")
+  updatedBy      String?   @map("updated_by")
+  executionLogs  JobExecutionLog[]   // ← relation to new table
 
-#### 2.2 — SchedulerRegistry Class (`jobs/scheduler-registry.ts`)
+  @@map("tbl_scheduled_jobs")
+  @@index([enabled])
+  @@index([queueName])
+  @@index([isSystem])
+}
+```
+
+**New `JobExecutionLog` model**:
+```prisma
+model JobExecutionLog {
+  id              String       @id @default(uuid()) @map("id")
+  scheduledJobId  String       @map("scheduled_job_id")
+  scheduledJob    ScheduledJob @relation(fields: [scheduledJobId], references: [id], onDelete: Cascade)
+  startedAt       DateTime     @map("started_at") @db.Timestamptz
+  finishedAt      DateTime?    @map("finished_at") @db.Timestamptz
+  durationMs      Int?         @map("duration_ms")
+  success         Boolean      @map("success")
+  errorMessage    String?      @map("error_message") @db.Text
+  triggeredBy     String       @default("scheduled") @map("triggered_by")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("tbl_job_execution_logs")
+  @@index([scheduledJobId, startedAt(sort: Desc)])
+  @@index([startedAt])
+}
+```
+
+**`JobReport` model** (same as v1):
+```prisma
+model JobReport {
+  id           String   @id @default(uuid()) @map("id")
+  reportType   String   @map("report_type")
+  reportDate   DateTime @map("report_date") @db.Date
+  payload      Json     @map("payload")
+  fileUrl      String?  @map("file_url")
+  emailSent    Boolean  @default(false) @map("email_sent")
+  emailSentAt  DateTime? @map("email_sent_at") @db.Timestamptz
+  generatedAt  DateTime @default(now()) @map("generated_at") @db.Timestamptz
+  generatedBy  String   @map("generated_by")
+  error        String?  @map("error")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("tbl_job_reports")
+  @@index([reportType, reportDate])
+  @@index([reportDate])
+}
+```
+
+#### 3.2 — SchedulerRegistry (`jobs/scheduler-registry.ts`)
+
+Updated: `recordRun()` now writes to `tbl_job_execution_logs` AND updates `tbl_scheduled_jobs.last_run_*` fields:
 
 ```ts
 export class SchedulerRegistry {
-  // Load all enabled schedules from DB, call bullmqDispatcher.upsertSchedule() for each
-  async loadFromDatabase(): Promise<void>
-
-  // Called by API when admin saves cron change
-  async updateSchedule(id: string, cron: string): Promise<void>
-
-  // Called by API when admin toggles enabled/disabled
-  async toggleSchedule(id: string, enabled: boolean): Promise<void>
-
-  // Called by API "Run Now" button
-  async triggerNow(id: string): Promise<void>
-
-  // Update last_run_at after each job execution
-  async recordRun(schedulerId: string, success: boolean, error?: string): Promise<void>
+  async loadFromDatabase(): Promise<void> // loads enabled jobs → upsertSchedule
+  async updateSchedule(id: string, dto: UpdateScheduledJobDto): Promise<void>
+  async triggerNow(id: string): Promise<string> // returns enqueued job ID
+  async recordRun(
+    schedulerName: string,
+    result: { success: boolean; durationMs: number; errorMessage?: string; triggeredBy?: string }
+  ): Promise<void>
+  // Writes JobExecutionLog row + updates ScheduledJob.last_run_* convenience cache
 }
 ```
 
-#### 2.3 — Refactor `jobs/scheduler.ts`
+#### 3.3 — Built-in Job Handlers
 
-Replaces the current hardcoded `registerEventCalendarScheduler()` with:
-```ts
-import { schedulerRegistry } from './scheduler-registry';
+All handlers updated to use barrel exports:
 
-export async function registerAllSchedulers(): Promise<void> {
-  await schedulerRegistry.loadFromDatabase();
-  logger.info('All scheduled jobs loaded from database registry');
-}
-```
+**`nightly-report.handler.ts`**:
+- Uses `getUpcomingEventsCount(7)` from `event-calendar` barrel (not direct Prisma)
+- Calls `schedulerRegistry.recordRun('nightly-report', { success, durationMs })`
 
-Workers for each scheduled queue are still registered at startup (handlers don't change).
+**`user-lifecycle.handler.ts`**:
+- Uses `deactivateUser(userId, 'lifecycle-policy')` and `reactivateUser(userId)` from `user` barrel
+- No direct `prisma.user.update()` calls
 
-#### 2.4 — Built-in Scheduled Job Handlers (`jobs/handlers/`)
+**`maintenance.handler.ts`**:
+- Uses `revokeExpiredTokens()` from `auth` barrel for token cleanup
+- Still does direct Prisma for temp files and audit logs (those are owned by common infrastructure, not a specific module)
 
-**Nightly Report Handler** (`nightly-report.handler.ts`):
-1. Query: active user count, new users today, events in next 7 days, failed job counts
-2. Persist `JobReport` record in `tbl_job_reports`
-3. If recipients configured in Settings, enqueue mail job with report summary
-4. On success, call `schedulerRegistry.recordRun()`
+**`dlq-alert.handler.ts`** (new):
+- Checks all queues' failed counts vs `queue.alert.dlq_threshold` setting
+- Alert suppression via `queue.alert.state.<queueName>` in settings (see R12)
 
-**User Lifecycle Handler** (`user-lifecycle.handler.ts`):
-1. Load rules from Settings: `queue.lifecycle.verification_grace_days`, `queue.lifecycle.inactivity_threshold_days`
-2. Batch-query users (100 per page) not meeting criteria
-3. For each batch: update status in DB, enqueue notification job
-4. Log count of activated/deactivated users
-5. Idempotent: check current status before applying change
+#### 3.4 — Seeder (`prisma/seeds/09_queue.ts`)
 
-**Maintenance Handler** (`maintenance.handler.ts`):
-1. Delete temp files older than TTL (replaces `setInterval` in `server.ts`)
-2. Soft-delete audit logs past retention window (from Settings: `queue.maintenance.audit_log_retention_days`)
-3. Clean up revoked/expired refresh tokens
-4. Log row counts deleted per cleanup type
-
-#### 2.5 — Seeder: Default Scheduled Jobs (`prisma/seeds/09_queue.ts`)
-
-Seed 5 default scheduled jobs:
 ```ts
 const defaultSchedules = [
-  { name: 'nightly-report', cron: '0 2 * * *', queueName: 'low', jobName: 'report.generate-nightly', enabled: true },
-  { name: 'user-lifecycle', cron: '0 3 * * *', queueName: 'lifecycle', jobName: 'lifecycle.evaluate-users', enabled: true },
-  { name: 'maintenance-cleanup', cron: '0 4 * * *', queueName: 'low', jobName: 'maintenance.cleanup-expired', enabled: true },
-  { name: 'event-notifications', cron: '0 0 * * *', queueName: 'event-calendar', jobName: 'event-calendar.process-notifications', enabled: true },
-  { name: 'dlq-alert', cron: '0 */6 * * *', queueName: 'low', jobName: 'maintenance.alert-dlq', enabled: true },
+  {
+    name: 'nightly-report', displayName: 'Nightly Report Generation',
+    cron: '0 2 * * *', queueName: 'low', jobName: 'report.generate-nightly',
+    maxAttempts: 3, enabled: true, isSystem: true,
+    description: 'Generates daily system metrics report at 2 AM',
+  },
+  {
+    name: 'user-lifecycle', displayName: 'User Lifecycle Evaluation',
+    cron: '0 3 * * *', queueName: 'lifecycle', jobName: 'lifecycle.evaluate-users',
+    maxAttempts: 1, enabled: true, isSystem: true,
+    description: 'Deactivates users not meeting verification/activity criteria',
+  },
+  {
+    name: 'maintenance-cleanup', displayName: 'Nightly Maintenance Cleanup',
+    cron: '0 4 * * *', queueName: 'low', jobName: 'maintenance.cleanup-expired',
+    maxAttempts: 3, enabled: true, isSystem: true,
+    description: 'Removes expired temp files, audit logs, and refresh tokens',
+  },
+  {
+    name: 'event-notifications', displayName: 'Event Calendar Notifications',
+    cron: '0 0 * * *', queueName: 'event-calendar', jobName: 'event-calendar.process-notifications',
+    maxAttempts: 3, enabled: true, isSystem: true,
+    description: 'Sends upcoming event notifications to participants',
+  },
+  {
+    name: 'dlq-alert', displayName: 'DLQ Alert Check',
+    cron: '0 */6 * * *', queueName: 'low', jobName: 'maintenance.alert-dlq',
+    maxAttempts: 1, enabled: true, isSystem: true,
+    description: 'Checks queue failure counts and sends alerts when threshold exceeded',
+  },
 ];
-// upsert each
+// upsert each with { where: { name }, update: {...}, create: {...} }
+```
+
+New settings seeded:
+```ts
+const queueSettings = [
+  { key: 'queue.lifecycle.verification_grace_days', value: 7, type: 'number', group: 'queue' },
+  { key: 'queue.lifecycle.inactivity_threshold_days', value: 180, type: 'number', group: 'queue' },
+  { key: 'queue.maintenance.audit_log_retention_days', value: 90, type: 'number', group: 'queue' },
+  { key: 'queue.maintenance.temp_file_ttl_seconds', value: 3600, type: 'number', group: 'queue' },
+  { key: 'queue.report.recipients', value: [], type: 'json', group: 'queue' },
+  { key: 'queue.report.retention_days', value: 90, type: 'number', group: 'queue' },
+  { key: 'queue.alert.dlq_threshold', value: 10, type: 'number', group: 'queue' },
+  { key: 'queue.alert.recipients', value: [], type: 'json', group: 'queue' },
+  // queue.alert.state.* keys managed at runtime, not seeded
+];
 ```
 
 ---
 
-### Phase 3 — Queue Admin Module (Backend REST API)
+### Phase 4 — Queue Admin Module (Backend REST API)
 
-**Goal**: Expose all queue management operations via authenticated REST endpoints, protected by RBAC.
+**Goal**: Authenticated REST API for queue management, schedule CRUD, handler discovery, and execution history.
 
-#### 3.1 — RBAC Permissions (seed in `01_permissions.ts`)
+#### 4.1 — RBAC Permissions
 
 ```ts
-{ code: 'queue.read', module: 'queue', description: 'View queue stats and job details' },
-{ code: 'queue.manage', module: 'queue', description: 'Retry, drain, update schedules, trigger jobs' },
+{ code: 'queue.read', module: 'queue', description: 'View queue stats, job details, scheduled jobs, reports, execution history' },
+{ code: 'queue.manage', module: 'queue', description: 'Retry/drain/create/update/delete jobs and schedules, trigger jobs' },
 ```
 
 Both permissions assigned to `SUPER_ADMIN` and `ADMIN` roles.
 
-#### 3.2 — Queue Module Files
+#### 4.2 — Zod Schemas (`queue.schema.ts`)
 
-**`queue.types.ts`**: Import and re-export `QueueStats`, `JobInfo`, `ScheduleInfo` from `@common/queue`. Add domain-specific types:
 ```ts
-export interface ScheduledJobRecord {
-  id: string;
-  name: string;
-  cronExpression: string;
-  queueName: string;
-  jobName: string;
-  enabled: boolean;
-  lastRunAt: Date | null;
-  nextRunAt: Date | null;
-  lastRunSuccess: boolean | null;
-  lastRunError: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
+import { parseExpression } from 'cron-parser';
 
-export interface UpdateScheduledJobDto {
-  cronExpression?: string;
-  enabled?: boolean;
-}
-```
+const semanticCronSchema = z.string().refine(
+  (val) => { try { parseExpression(val); return true; } catch { return false; } },
+  { message: 'Invalid cron expression — out-of-range or invalid syntax' }
+);
 
-**`queue.schema.ts`**: Zod schemas for request validation:
-```ts
-export const listJobsQuerySchema = z.object({
-  state: z.enum(['waiting', 'active', 'completed', 'failed', 'delayed']).default('failed'),
-  page: z.coerce.number().int().min(1).default(1),
-  size: z.coerce.number().int().min(1).max(100).default(20),
+export const createScheduledJobSchema = z.object({
+  name: z.string().min(3).max(100).regex(/^[a-z0-9-]+$/, 'Use lowercase letters, digits, and hyphens'),
+  displayName: z.string().min(1).max(200),
+  jobName: z.string(), // validated in service against HANDLER_REGISTRY
+  queueName: z.enum(['mail', 'notification', 'low', 'event-calendar', 'lifecycle']),
+  cronExpression: semanticCronSchema,
+  maxAttempts: z.number().int().min(1).max(10).default(3),
+  description: z.string().max(500).optional(),
+  jobData: z.record(z.unknown()).default({}),
 });
 
 export const updateScheduledJobSchema = z.object({
-  cronExpression: z.string().regex(/^(\S+\s){4}\S+$/, 'Invalid cron expression').optional(),
+  cronExpression: semanticCronSchema.optional(),
+  maxAttempts: z.number().int().min(1).max(10).optional(),
   enabled: z.boolean().optional(),
-}).refine(data => data.cronExpression !== undefined || data.enabled !== undefined, {
+  description: z.string().max(500).optional(),
+}).refine(data => Object.values(data).some(v => v !== undefined), {
   message: 'At least one field required',
 });
 ```
 
-**`queue.service.ts`**: Delegates to `jobDispatcher` and `queueRepository`:
-- `getOverview()` — fetch all queue stats in parallel
-- `getQueueJobs(queueName, state, page, size)` — paginated job list
-- `getJob(queueName, jobId)` — single job
-- `retryJob(queueName, jobId)` — retry
-- `removeJob(queueName, jobId)` — remove
-- `drainQueue(queueName)` — drain
-- `listScheduledJobs()` — from DB
-- `getScheduledJob(id)` — from DB
-- `updateScheduledJob(id, dto)` — update DB + call schedulerRegistry
-- `triggerScheduledJob(id)` — call schedulerRegistry.triggerNow()
-- `listReports(page, size)` — from DB
-- `getReport(id)` — from DB
+#### 4.3 — Service Methods (`queue.service.ts`)
 
-**`queue.repository.ts`**: Prisma operations for `tbl_scheduled_jobs` and `tbl_job_reports`.
+All v1 methods retained, plus new methods:
 
-**`queue.controller.ts`**: Thin HTTP layer — parse request, call service, format response.
+```ts
+// Handler discovery
+listHandlers(): string[]  // returns getRegisteredHandlerKeys() — no auth needed for list, but protected by queue.read
 
-**`queue.routes.ts`**: All routes with RBAC guards.
+// Scheduled job CRUD
+createScheduledJob(dto: CreateScheduledJobDto, actorId: string): Promise<ScheduledJobRecord>
+  // validates dto.jobName against HANDLER_REGISTRY → 400 if invalid
+  // creates DB record + calls schedulerRegistry.upsertSchedule()
+  
+deleteScheduledJob(id: string): Promise<void>
+  // throws UnprocessableException if isSystem=true ("System jobs cannot be deleted")
 
-#### 3.3 — REST Endpoints
+// Execution history
+listExecutionLogs(scheduledJobId: string, page: number, size: number): Promise<PaginatedResult<JobExecutionLogRecord>>
+getExecutionLog(id: string): Promise<JobExecutionLogRecord | null>
+pruneExecutionLogs(olderThanDays: number): Promise<{ deletedCount: number }>
+```
 
-See `contracts/api-additions.yaml` for full OpenAPI spec.
+#### 4.4 — REST Endpoints (`queue.routes.ts`)
 
 ```
 # Queue stats
-GET    /api/v1/admin/queues
-GET    /api/v1/admin/queues/:queueName
-GET    /api/v1/admin/queues/:queueName/jobs
-GET    /api/v1/admin/queues/:queueName/jobs/:jobId
-POST   /api/v1/admin/queues/:queueName/jobs/:jobId/retry
-DELETE /api/v1/admin/queues/:queueName/jobs/:jobId
-DELETE /api/v1/admin/queues/:queueName   (drain — requires queue.manage)
+GET    /api/v1/admin/queues                                      (queue.read)
+GET    /api/v1/admin/queues/:queueName                           (queue.read)
+GET    /api/v1/admin/queues/:queueName/jobs                      (queue.read)
+GET    /api/v1/admin/queues/:queueName/jobs/:jobId               (queue.read)
+POST   /api/v1/admin/queues/:queueName/jobs/:jobId/retry         (queue.manage)
+DELETE /api/v1/admin/queues/:queueName/jobs/:jobId               (queue.manage)
+DELETE /api/v1/admin/queues/:queueName                           (queue.manage — drain)
+
+# Handler registry
+GET    /api/v1/admin/queue-handlers                              (queue.read)
+# Returns: { handlers: string[] } — list of registered handler keys
 
 # Scheduled jobs
-GET    /api/v1/admin/scheduled-jobs
-GET    /api/v1/admin/scheduled-jobs/:id
-PATCH  /api/v1/admin/scheduled-jobs/:id
-POST   /api/v1/admin/scheduled-jobs/:id/trigger
+GET    /api/v1/admin/scheduled-jobs                              (queue.read)
+POST   /api/v1/admin/scheduled-jobs                              (queue.manage — CREATE NEW)
+GET    /api/v1/admin/scheduled-jobs/:id                          (queue.read)
+PATCH  /api/v1/admin/scheduled-jobs/:id                          (queue.manage)
+DELETE /api/v1/admin/scheduled-jobs/:id                          (queue.manage — user-created only)
+POST   /api/v1/admin/scheduled-jobs/:id/trigger                  (queue.manage)
+
+# Execution history
+GET    /api/v1/admin/scheduled-jobs/:id/execution-logs           (queue.read, paginated)
+GET    /api/v1/admin/execution-logs/:logId                       (queue.read)
 
 # Reports
-GET    /api/v1/admin/reports
-GET    /api/v1/admin/reports/:id
+GET    /api/v1/admin/reports                                     (queue.read)
+GET    /api/v1/admin/reports/:id                                 (queue.read)
+
+# Bull Board (SUPER_ADMIN only)
+GET    /admin/queue-board/*  (requireAuth + requireRole('SUPER_ADMIN'))
 ```
 
-#### 3.4 — Wire-up in `app.ts`
-
+**Stack trace sanitization** — in the job detail serializer before response:
 ```ts
-import { queueRouter } from './modules/queue/queue.routes';
-app.use('/api/v1/admin/queues', requireAuth, queueRouter); // sub-routes apply per-permission
-app.use('/api/v1/admin/scheduled-jobs', requireAuth, queueRouter);
-app.use('/api/v1/admin/reports', requireAuth, queueRouter);
+function sanitizeStackTrace(stacktrace: string[]): string[] {
+  return stacktrace
+    .slice(0, 10) // max 10 lines (FR-016)
+    .map(line => line.replace(/\/[^\s]+(node_modules|src|home|root|Users)[^\s]*/g, '[path]'));
+}
 ```
 
 ---
 
-### Phase 4 — Frontend Admin UI
+### Phase 5 — Frontend Admin UI
 
-**Goal**: React pages for queue monitoring and schedule management, wired into the existing admin sidebar.
+**Goal**: React pages for queue monitoring, create/edit scheduled jobs, and execution history. Same architecture as v1 but with new Create Job and Execution History features.
 
-#### 4.1 — Entity Types (`entities/queue/types.ts`)
-
-Mirror backend `QueueStats`, `JobInfo`, `ScheduledJobRecord` with proper TS types for frontend consumption.
-
-#### 4.2 — API Client (`features/queue-management/api/queue.api.ts`)
+#### 5.1 — Entity Types (`entities/queue/types.ts`)
 
 ```ts
-export const queueApi = {
-  getOverview: () => apiClient.get<ApiResponse<QueueStats[]>>('/api/v1/admin/queues'),
-  getQueueJobs: (queueName, params) => apiClient.get(`/api/v1/admin/queues/${queueName}/jobs`, { params }),
-  retryJob: (queueName, jobId) => apiClient.post(`/api/v1/admin/queues/${queueName}/jobs/${jobId}/retry`),
-  removeJob: (queueName, jobId) => apiClient.delete(`/api/v1/admin/queues/${queueName}/jobs/${jobId}`),
-  drainQueue: (queueName) => apiClient.delete(`/api/v1/admin/queues/${queueName}`),
+export interface ScheduledJobRecord {
+  id: string;
+  name: string;
+  displayName: string;
+  jobName: string;
+  queueName: string;
+  cronExpression: string;
+  maxAttempts: number;        // ← NEW
+  enabled: boolean;
+  isSystem: boolean;          // ← NEW — hides Delete button for system jobs
+  description?: string;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastRunSuccess: boolean | null;
+  lastRunError: string | null;
+  createdAt: string;
+}
+
+export interface JobExecutionLog {   // ← NEW
+  id: string;
+  scheduledJobId: string;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  success: boolean;
+  errorMessage: string | null;
+  triggeredBy: string;
+}
+```
+
+#### 5.2 — API Client additions (`features/scheduled-jobs/api/scheduled-jobs.api.ts`)
+
+```ts
+export const scheduledJobsApi = {
+  // existing methods ...
+  listHandlers: () => apiClient.get<{ handlers: string[] }>('/api/v1/admin/queue-handlers'),
+  createScheduledJob: (dto) => apiClient.post('/api/v1/admin/scheduled-jobs', dto),
+  deleteScheduledJob: (id) => apiClient.delete(`/api/v1/admin/scheduled-jobs/${id}`),
+  getExecutionHistory: (id, params) =>
+    apiClient.get<PaginatedResponse<JobExecutionLog>>(`/api/v1/admin/scheduled-jobs/${id}/execution-logs`, { params }),
 };
 ```
 
-#### 4.3 — TanStack Query Hooks
+#### 5.3 — ScheduledJobForm (Create + Edit)
 
-`useQueueStats` — polls every 5s with `refetchInterval: 5000`
-`useJobList(queueName, state, page)` — paginated list
+`ScheduledJobForm.tsx` handles both create (no initial data) and edit (pre-filled data):
 
-#### 4.4 — UI Components
+```tsx
+interface Props {
+  job?: ScheduledJobRecord;  // undefined = create mode
+  onSuccess: () => void;
+  onClose: () => void;
+}
 
-**`QueueDashboardPage.tsx`** (`/admin/queues`):
-- Grid of `QueueStatCard` components (one per queue)
-- Each card shows: name, waiting/active/failed counts, colored badge
-- Click a card → `QueueDetailPage`
+// Fields:
+// - displayName (text input)
+// - jobName (Select/Combobox populated from GET /api/v1/admin/queue-handlers; disabled in edit mode)
+// - queueName (Select of QUEUES values; disabled in edit mode)
+// - cronExpression (text + cronstrue preview tooltip)
+// - maxAttempts (number input, 1–10)
+// - description (textarea)
+// - In create mode: validates all fields, shows handler dropdown
+// - In edit mode: jobName field is disabled (cannot change handler after creation)
+// - System jobs: maxAttempts + cronExpression editable; displayName/description editable; jobName/queueName disabled
+```
 
-**`QueueDetailPage.tsx`** (`/admin/queues/:queueName`):
-- Tab bar: Waiting | Active | Failed | Completed | Delayed
-- `JobList` table with columns: job name, created at, attempts, status
-- Click row → `JobDetailDrawer` (right-side panel)
-- `JobDetailDrawer`: shows payload, error, stack trace, Retry button, Remove button
+#### 5.4 — ExecutionHistoryDrawer (new component)
 
-**`ScheduledJobsPage.tsx`** (`/admin/scheduled-jobs`):
-- Table: name, cron, next run, last run, status (enabled/disabled)
-- Inline toggle for enabled/disabled
-- Click "Edit" → `ScheduledJobForm` dialog for cron expression update
-- "Run Now" button → POST trigger endpoint
+```tsx
+// ScheduledJobsPage: clicking a job row's "History" button opens this drawer
+function ExecutionHistoryDrawer({ job, open, onClose }: Props) {
+  const { data, isLoading } = useExecutionHistory(job.id, { page: 1, size: 20 });
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent>
+        <SheetHeader><SheetTitle>{t('ui.queue.history.title')}</SheetTitle></SheetHeader>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('ui.queue.history.startedAt')}</TableHead>
+              <TableHead>{t('ui.queue.history.duration')}</TableHead>
+              <TableHead>{t('ui.queue.history.status')}</TableHead>
+              <TableHead>{t('ui.queue.history.error')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data?.data.map(log => (
+              <TableRow key={log.id}>
+                <TableCell>{formatDate(log.startedAt)}</TableCell>
+                <TableCell>{log.durationMs ? `${log.durationMs}ms` : '—'}</TableCell>
+                <TableCell>
+                  <StatusBadge status={log.success ? 'success' : 'error'} />
+                </TableCell>
+                <TableCell className="max-w-xs truncate text-red-600">
+                  {log.errorMessage ?? '—'}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </SheetContent>
+    </Sheet>
+  );
+}
+```
 
-#### 4.5 — i18n Keys
+#### 5.5 — ScheduledJobList updated columns
 
-Add to all 3 locale files (`en.json`, `vi.json`, `fr.json`):
+```tsx
+// New columns vs v1:
+// - maxAttempts — shows "3x" badge
+// - History button — opens ExecutionHistoryDrawer
+// - Delete button — hidden when isSystem=true
+// - Last run status — red if lastRunSuccess=false
+```
+
+#### 5.6 — i18n Keys (additions to v1)
+
 ```json
 "ui": {
   "queue": {
-    "dashboard": {
-      "title": "Queue Dashboard",
-      "subtitle": "Monitor background job processing",
-      "queues": "Queues",
-      "refresh": "Refresh"
+    "history": {
+      "title": "Execution History",
+      "startedAt": "Started At",
+      "duration": "Duration",
+      "status": "Status",
+      "error": "Error Message",
+      "noHistory": "No execution history yet"
     },
-    "stats": {
-      "waiting": "Waiting",
-      "active": "Active",
-      "completed": "Completed",
-      "failed": "Failed",
-      "delayed": "Delayed"
-    },
-    "job": {
-      "retry": "Retry",
-      "remove": "Remove",
-      "retrySuccess": "Job re-queued",
-      "removeSuccess": "Job removed",
-      "payload": "Payload",
-      "error": "Error",
-      "stackTrace": "Stack Trace",
-      "attempts": "Attempts",
-      "createdAt": "Created",
-      "processedAt": "Processed"
-    },
-    "scheduled": {
-      "title": "Scheduled Jobs",
-      "subtitle": "Manage recurring background tasks",
-      "cronExpression": "Cron Expression",
-      "nextRun": "Next Run",
-      "lastRun": "Last Run",
-      "enabled": "Enabled",
-      "disabled": "Disabled",
-      "runNow": "Run Now",
-      "editSchedule": "Edit Schedule",
-      "saveSchedule": "Save Schedule",
-      "toggleSuccess": "Schedule updated",
-      "triggerSuccess": "Job triggered"
-    },
-    "drain": {
-      "button": "Drain Queue",
-      "confirm": "Are you sure? This will remove all waiting jobs.",
-      "success": "Queue drained"
+    "form": {
+      "create": "Create Job",
+      "edit": "Edit Schedule",
+      "handlerKey": "Handler",
+      "handlerKeyPlaceholder": "Select a handler...",
+      "maxAttempts": "Max Retry Attempts",
+      "description": "Description",
+      "createSuccess": "Job created successfully",
+      "deleteSuccess": "Job deleted",
+      "deleteConfirm": "Delete this scheduled job? This cannot be undone.",
+      "systemJobCannotDelete": "System jobs cannot be deleted"
     }
   }
 }
 ```
 
-#### 4.6 — Sidebar Navigation
-
-Add entries to the admin sidebar (existing `AppShell` widget):
-- Queue Monitor → `/admin/queues`
-- Scheduled Jobs → `/admin/scheduled-jobs`
-
 ---
 
-### Phase 5 — Testing
+### Phase 6 — Testing
 
-**Backend tests** (location: `backend/tests/`):
+**Backend tests**:
 
 1. **Unit: `queue.service.test.ts`**
-   - Mock `jobDispatcher` and `queueRepository`
-   - Test `retryJob`, `drainQueue` delegate correctly
-   - Test `updateScheduledJob` validates cron, calls registry
-   - Test `triggerScheduledJob` calls `schedulerRegistry.triggerNow()`
+   - `createScheduledJob` validates handler key against HANDLER_REGISTRY → 422 for invalid key
+   - `createScheduledJob` saves job with correct `maxAttempts`
+   - `deleteScheduledJob` throws 422 if `isSystem=true`
+   - `retryJob` delegates to jobDispatcher correctly
+   - `updateScheduledJob` validates cron semantically (invalid cron → reject)
+   - `triggerScheduledJob` calls `schedulerRegistry.triggerNow(id)`
 
-2. **Unit: `nightly-report.handler.test.ts`**
-   - Mock DB queries + `jobDispatcher`
-   - Assert report record is created with correct counts
-   - Assert mail job enqueued when recipients configured
+2. **Unit: `dlq-alert.handler.test.ts`**
+   - Alert sent when failed count >= threshold
+   - No second alert when suppression state is active
+   - Suppression reset when failed count drops below threshold
 
-3. **Unit: `user-lifecycle.handler.test.ts`**
-   - Create mock users in failing/passing states
-   - Assert only non-compliant users get status updated
-   - Assert notification job enqueued for each changed user
-   - Assert idempotency: running twice makes no additional changes
+3. **Unit: `nightly-report.handler.test.ts`**
+   - Uses `getUpcomingEventsCount` (mock barrel import, not direct Prisma)
+   - Report record created with correct payload
+   - `schedulerRegistry.recordRun()` called with success=true
 
-4. **Integration: `queue.routes.test.ts`**
-   - Use Supertest against real Express app (QUEUE_DRIVER=memory)
-   - `GET /api/v1/admin/queues` — requires `queue.read` → 403 without, 200 with
-   - `POST /api/v1/admin/queues/:queueName/jobs/:jobId/retry` — requires `queue.manage`
-   - `PATCH /api/v1/admin/scheduled-jobs/:id` — invalid cron → 400
-   - `POST /api/v1/admin/scheduled-jobs/:id/trigger` — success → 200
+4. **Unit: `user-lifecycle.handler.test.ts`**
+   - Uses `deactivateUser()` (mock barrel import, not direct Prisma)
+   - Idempotent: already-inactive user → no second call to `deactivateUser`
+   - Notification enqueued per changed user
 
-**Frontend tests** (location: `frontend/src/`):
+5. **Unit: `maintenance.handler.test.ts`**
+   - Uses `revokeExpiredTokens()` (mock barrel import)
+   - Returns counts per cleanup type
 
-1. **Unit: `useQueueStats.test.ts`** — mock API, verify polling behavior
-2. **Unit: `ScheduledJobForm.test.tsx`** — invalid cron shows error message
-3. **Unit: `QueueList.test.tsx`** — renders stat cards from mock data
+6. **Integration: `queue.routes.test.ts`** (QUEUE_DRIVER=memory)
+   - `GET /api/v1/admin/queues` → 403 without `queue.read`, 200 with
+   - `POST /api/v1/admin/scheduled-jobs` with invalid handler key → 422
+   - `POST /api/v1/admin/scheduled-jobs` with invalid cron `0 99 * * *` → 400
+   - `POST /api/v1/admin/scheduled-jobs` valid → 201 with `maxAttempts` in response
+   - `DELETE /api/v1/admin/scheduled-jobs/:id` where isSystem=true → 422
+   - `GET /api/v1/admin/scheduled-jobs/:id/execution-logs` → 200 paginated
+   - `GET /api/v1/admin/queue-handlers` → 200 with handlers array
 
-**Coverage requirement**: 80%+ on new service files.
+**Coverage requirement**: 80%+ on `src/modules/queue/`.
 
 ---
 
-## Complexity Tracking
+## Design Pattern Reference: How to Add a New Queued Job
 
-No constitution violations. No added complexity beyond what is required by the feature.
+**Step 1**: Create handler in `src/jobs/handlers/` or `modules/[module]/[module].jobs.ts`:
+```ts
+export async function myJobHandler(job: Job): Promise<void> {
+  const { entityId } = job.data as { entityId: string };
+  const entity = await repository.findById(entityId);
+  if (!entity) return; // idempotent
+  await doWork(entity);
+}
+```
+
+**Step 2**: Register in `src/jobs/register-handlers.ts`:
+```ts
+registerHandler('module.my-job-name', myJobHandler);
+```
+
+**Step 3**: Enqueue from any service:
+```ts
+await jobDispatcher.enqueue(QUEUES.LOW, 'module.my-job-name', { entityId }, {
+  attempts: 3,
+  timeout: 60_000,
+});
+```
+
+For scheduled jobs: admin creates via the UI using the registered handler key. No code change needed in `scheduler.ts` or `server.ts`.
 
 ---
 
 ## Scaffold Commands (Run in order)
 
 ```bash
-# 1. Scaffold the new queue admin module
+# 1. Install new backend dependencies
+cd backend && npm install cron-parser
+
+# 2. Scaffold the new queue admin module
 cd backend && bash ../scripts/scaffold/module.sh queue
 
-# 2. Create Prisma migration
-cd backend && npx prisma migrate dev --name add_queue_tables
+# 3. Create Prisma migration
+cd backend && npx prisma migrate dev --name add_queue_tables_v2
 
-# 3. Create seeder
+# 4. Create seeder
 cd backend && bash ../scripts/scaffold/seeder.sh 09_queue
 
-# 4. Build (verify no TypeScript errors after changes)
+# 5. Frontend dependencies (cronstrue already planned)
+cd frontend && npm install cronstrue
+
+# 6. Build (verify zero TypeScript errors)
 cd backend && npm run build
 
-# 5. Run tests
+# 7. Run tests
 cd backend && npm test -- --testPathPattern=queue
 cd frontend && npm test -- queue
 ```
 
 ---
 
-## Design Pattern Reference: How to Add a New Queued Job
+## Complexity Tracking
 
-Any developer adding a new background job to the system MUST follow this 3-step pattern:
+No constitution violations after Phase 1 barrel export additions fix C1/C2/C3.
 
-**Step 1**: Define the job handler in `[module].jobs.ts`:
-```ts
-// modules/[module]/[module].jobs.ts
-import { Job } from 'bullmq';
-import { QUEUES } from '@common/queue/queue-registry';
-
-export const MY_JOB_NAME = '[module].my-job-name'; // Rule 7: naming convention
-
-export async function myJobHandler(job: Job): Promise<void> {
-  const { entityId } = job.data as { entityId: string }; // Rule 2: only IDs in payload
-  const entity = await repository.findById(entityId);    // fresh data from DB
-  if (!entity) return;                                    // Rule 1: idempotent — skip if gone
-  await doWork(entity);
-}
-```
-
-**Step 2**: Register the worker at startup in `server.ts`:
-```ts
-createWorker(QUEUES.LOW, async (job) => {
-  if (job.name === MY_JOB_NAME) await myJobHandler(job);
-});
-```
-
-**Step 3**: Enqueue from any service (via the singleton dispatcher):
-```ts
-import { jobDispatcher } from '@common/queue';
-import { QUEUES } from '@common/queue/queue-registry';
-import { MY_JOB_NAME } from '../[module]/[module].jobs';
-
-await jobDispatcher.enqueue(QUEUES.LOW, MY_JOB_NAME, { entityId: entity.id }, {
-  priority: 'low',
-  timeout: 60_000,
-  attempts: 3,
-});
-```
-
-For scheduled (recurring) jobs:
-```ts
-await jobDispatcher.upsertSchedule(
-  'unique-scheduler-id',
-  '0 2 * * *',     // cron
-  QUEUES.LOW,
-  'report.generate-nightly',
-  {},
-);
-```
+Key added complexity vs original plan:
+- `HANDLER_REGISTRY` introduces an explicit registration step for each new handler (Step 2 above) — acceptable because it provides the security guarantee (FR-010)
+- `tbl_job_execution_logs` adds a write on every job run — offset by the 90-day prune and the `(scheduledJobId, startedAt DESC)` index ensuring fast reads
+- DLQ alert suppression via settings adds 2 settings reads per alert check run — acceptable for a 6-hour interval job

@@ -12,3 +12,4 @@ export const jobDispatcher: JobDispatcher = getDispatcher();
 
 export * from './dispatcher';
 export * from './queue-registry';
+export * from './handler-registry';

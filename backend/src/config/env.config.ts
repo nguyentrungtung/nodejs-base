@@ -26,6 +26,8 @@ const envSchema = z.object({
   MAX_FILE_SIZE_MB: z.string().default('10').transform(Number),
   BASE_URL: z.string().default('http://localhost:3000'),
   FOLDER_MAX_DEPTH: z.string().default('10').transform(Number),
+  SHARE_LINK_EXPIRY_DAYS: z.string().default('7').transform(Number),
+  STORAGE_PRESIGNED_URL_TTL: z.string().default('3600').transform(Number),
   // Storage — S3 / MinIO (required when STORAGE_PROVIDER=s3 or minio)
   STORAGE_REGION: z.string().default('us-east-1'),
   STORAGE_ENDPOINT: z.string().optional(),
@@ -105,6 +107,8 @@ export const config = {
     maxFileSizeMb: parsed.data.MAX_FILE_SIZE_MB,
     baseUrl: parsed.data.BASE_URL,
     folderMaxDepth: parsed.data.FOLDER_MAX_DEPTH,
+    shareLinkExpiryDays: parsed.data.SHARE_LINK_EXPIRY_DAYS,
+    presignedUrlTtl: parsed.data.STORAGE_PRESIGNED_URL_TTL,
     region: parsed.data.STORAGE_REGION,
     endpoint: parsed.data.STORAGE_ENDPOINT,
     bucket: parsed.data.STORAGE_BUCKET,

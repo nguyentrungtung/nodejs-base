@@ -199,15 +199,259 @@ npm install cronstrue  # frontend only
 
 ---
 
+---
+
+## R09 — HANDLER_REGISTRY Pattern (Security — RCE Prevention)
+
+**Decision**: Implement `HANDLER_REGISTRY` as a compile-time typed `Map<string, JobProcessor>` in `src/common/queue/handler-registry.ts`, populated at server startup via TypeScript imports.
+
+**Problem**: FR-010 prohibits file upload for handlers and prohibits passing user-supplied strings to `require()`, `exec()`, or `eval()`. The "Create Scheduled Job" feature must let admins select handler keys without enabling RCE.
+
+**Solution**:
+```ts
+// src/common/queue/handler-registry.ts
+import type { Job } from 'bullmq';
+
+export type JobProcessor = (job: Job) => Promise<void>;
+
+const HANDLER_REGISTRY = new Map<string, JobProcessor>();
+
+export function registerHandler(key: string, processor: JobProcessor): void {
+  HANDLER_REGISTRY.set(key, processor);
+}
+
+export function getHandler(key: string): JobProcessor | undefined {
+  return HANDLER_REGISTRY.get(key);
+}
+
+export function getRegisteredHandlerKeys(): string[] {
+  return Array.from(HANDLER_REGISTRY.keys()).sort();
+}
+
+export function isValidHandlerKey(key: string): boolean {
+  return HANDLER_REGISTRY.has(key);
+}
+```
+
+Handlers registered at server startup (before routes are mounted):
+```ts
+// src/jobs/register-handlers.ts
+import { registerHandler } from '@common/queue/handler-registry';
+import { generateNightlyReport } from './handlers/nightly-report.handler';
+import { evaluateUserLifecycle } from './handlers/user-lifecycle.handler';
+import { runMaintenanceCleanup } from './handlers/maintenance.handler';
+import { checkDlqAlert } from './handlers/dlq-alert.handler';
+// ... other handlers
+
+export function registerAllHandlers(): void {
+  registerHandler('report.generate-nightly', generateNightlyReport);
+  registerHandler('lifecycle.evaluate-users', evaluateUserLifecycle);
+  registerHandler('maintenance.cleanup-expired', runMaintenanceCleanup);
+  registerHandler('maintenance.alert-dlq', checkDlqAlert);
+  registerHandler('event-calendar.process-notifications', processEventCalendarNotifications);
+  // Add new handlers here — this is the only place
+}
+```
+
+**Workers use the registry** — no more hard-coded `if (job.name === ...)` chains:
+```ts
+// src/server.ts — single worker per queue, all jobs routed via registry
+createWorker(QUEUES.LOW, async (job) => {
+  const handler = getHandler(job.name);
+  if (!handler) {
+    logger.warn({ jobName: job.name }, 'No handler registered — job skipped');
+    return;
+  }
+  await handler(job);
+});
+```
+
+**API validation**: On `POST /api/v1/admin/scheduled-jobs`, `queue.schema.ts` calls `isValidHandlerKey(dto.jobName)` — invalid → `throw new UnprocessableException({ validKeys: getRegisteredHandlerKeys() })`.
+
+**Security guarantee**: User input never reaches `require()`, `eval()`, `exec()`, or `new Function()`. The registry is read-only at runtime — handlers are registered once, at boot, from TypeScript source.
+
+---
+
+## R10 — Cron Semantic Validation (Updated — S4 Remediation)
+
+**Decision**: Replace regex-only validation with `cron-parser` library for full semantic validation.
+
+**Problem**: R08 used `^(\S+\s){4}\S+$` which rejects non-5-part strings but passes semantically invalid values like `0 99 * * *` (hour 99) or `*/0 * * * *` (step of 0). These fail silently at BullMQ runtime.
+
+**Solution**:
+```ts
+// In queue.schema.ts — semantic cron validation
+import { parseExpression } from 'cron-parser';
+
+const semanticCronValidator = (val: string) => {
+  try {
+    parseExpression(val);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const cronExpressionSchema = z.string()
+  .refine(semanticCronValidator, {
+    message: 'Invalid cron expression — out-of-range or invalid syntax',
+  });
+```
+
+**Installation**: `cron-parser` is already in many Node.js ecosystems. Check if installed; add if not:
+```bash
+cd backend && npm install cron-parser
+```
+
+**Frontend**: `cronstrue` (already planned) handles display; `cron-parser` validation happens server-side only.
+
+---
+
+## R11 — JobExecutionLog Design
+
+**Decision**: New `tbl_job_execution_logs` table, FK to `tbl_scheduled_jobs`, with 90-day TTL pruned by the maintenance job.
+
+**Design**:
+```prisma
+model JobExecutionLog {
+  id              String        @id @default(uuid()) @map("id")
+  scheduledJobId  String        @map("scheduled_job_id")
+  scheduledJob    ScheduledJob  @relation(fields: [scheduledJobId], references: [id], onDelete: Cascade)
+  startedAt       DateTime      @map("started_at") @db.Timestamptz
+  finishedAt      DateTime?     @map("finished_at") @db.Timestamptz
+  durationMs      Int?          @map("duration_ms")
+  success         Boolean       @map("success")
+  errorMessage    String?       @map("error_message") @db.Text
+  triggeredBy     String        @default("scheduled") @map("triggered_by") // "scheduled" | admin userId
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("tbl_job_execution_logs")
+  @@index([scheduledJobId, startedAt(sort: Desc)])
+  @@index([startedAt])
+}
+```
+
+**Write pattern** — handlers call `schedulerRegistry.recordRun()` which writes to this table (not the single `lastRunSuccess` column pattern):
+```ts
+// schedulerRegistry.recordRun is extended to write to tbl_job_execution_logs
+await schedulerRegistry.recordRun('nightly-report', { success: true, durationMs: 1234 });
+// Also updates tbl_scheduled_jobs.last_run_at, last_run_success, last_run_error (convenience cache)
+```
+
+---
+
+## R12 — DLQ Alert Suppression
+
+**Decision**: Store alert state in `tbl_settings` with key `queue.alert.state.<queueName>` = `{ alerted: true, alertedAt: ISO-string }`. Reset when failed count drops below threshold.
+
+**Problem**: FR-030 requires alert suppression to prevent repeated alerts for the same incident.
+
+**Pattern**:
+```ts
+// dlq-alert.handler.ts
+async function checkDlqAlert(job: Job): Promise<void> {
+  const threshold = await getSetting<number>('queue.alert.dlq_threshold') ?? 10;
+  const recipients = await getSetting<string[]>('queue.alert.recipients') ?? [];
+
+  for (const queueName of Object.values(QUEUES)) {
+    const stats = await jobDispatcher.getQueueStats(queueName);
+    const stateKey = `queue.alert.state.${queueName}`;
+    const alreadyAlerted = (await getSetting<{ alerted: boolean }>(stateKey))?.alerted ?? false;
+
+    if (stats.failed >= threshold && !alreadyAlerted) {
+      if (recipients.length > 0) {
+        await jobDispatcher.enqueue(QUEUES.NOTIFICATION, 'notification.dlq-alert', {
+          queueName, failedCount: stats.failed, recipients,
+        });
+      }
+      logger.warn({ queueName, failedCount: stats.failed }, 'DLQ threshold exceeded — alert sent');
+      await settingService.set(stateKey, { alerted: true, alertedAt: new Date().toISOString() });
+    } else if (stats.failed < threshold && alreadyAlerted) {
+      // Queue recovered — reset suppression
+      await settingService.set(stateKey, { alerted: false });
+    }
+  }
+}
+```
+
+**New settings to seed**:
+- `queue.alert.dlq_threshold`: `10` — number of failed jobs before alerting
+- `queue.alert.recipients`: `[]` — email list
+- `queue.alert.state.*`: managed at runtime, not seeded
+
+---
+
+## R13 — Module Barrel Export Additions Needed
+
+**Decision**: Before the queue module can call cross-module operations, the target modules must expose service functions in their `index.ts`.
+
+**Required additions** (one per module — these are the only cross-module calls job handlers make):
+
+### auth/index.ts — add `revokeExpiredTokens`
+```ts
+// modules/auth/auth.service.ts — new function
+export async function revokeExpiredTokens(): Promise<{ deletedCount: number }> {
+  const now = new Date();
+  const result = await authRepo.deleteExpiredAndRevokedTokens(now);
+  return result;
+}
+
+// modules/auth/index.ts — add export
+export { revokeExpiredTokens } from './auth.service';
+```
+
+### user/index.ts — add `deactivateUser`, `reactivateUser`
+```ts
+// modules/user/user.service.ts — new functions
+export async function deactivateUser(userId: string, reason: string): Promise<void> {
+  const user = await userRepo.findById(userId);
+  if (!user || user.status === 'inactive') return; // idempotent
+  await userRepo.updateStatus(userId, 'inactive');
+  eventBus.emit('UserDeactivated', { userId, reason });
+}
+
+export async function reactivateUser(userId: string): Promise<void> {
+  const user = await userRepo.findById(userId);
+  if (!user || user.status === 'active') return; // idempotent
+  await userRepo.updateStatus(userId, 'active');
+  eventBus.emit('UserReactivated', { userId });
+}
+
+// modules/user/index.ts — add exports
+export { deactivateUser, reactivateUser } from './user.service';
+```
+
+### event-calendar/index.ts — add `getUpcomingEventsCount`
+```ts
+// modules/event-calendar/event-calendar.service.ts — new function
+export async function getUpcomingEventsCount(daysAhead: number): Promise<number> {
+  const now = new Date();
+  const future = addDays(now, daysAhead);
+  return eventCalendarRepo.countEventsInRange(now, future);
+}
+
+// modules/event-calendar/index.ts — add export
+export { getUpcomingEventsCount } from './event-calendar.service';
+```
+
+**Why these are barrel exports (not events)**: These calls need a return value synchronously within the job handler. Per the constitution's decision tree (P7): "Module A needs a result from Module B to continue processing → use index.ts import."
+
+---
+
 ## Resolution Summary
 
 | ID | Question | Resolution |
 |----|----------|------------|
 | R01 | Replace or extend existing queue? | Extend — existing BullMQ foundation is solid |
 | R02 | BullMQ scheduler API (v4 vs v5)? | Use v5 `upsertJobScheduler` — already in use |
-| R03 | Admin dashboard: custom or third-party? | Both: Bull Board for job details + custom pages for schedule mgmt |
+| R03 | Admin dashboard: custom or third-party? | Both: Bull Board for SUPER_ADMIN + custom pages for all queue.read users |
 | R04 | How to enforce job timeouts? | BullMQ native `timeout` job option |
 | R05 | Which errors trigger retry? | Throw for transient; return early for logic errors |
 | R06 | Multi-instance cron safety? | BullMQ deduplication is sufficient for current scale |
 | R07 | Where to store job config (grace days, retention)? | Dynamic Settings (`tbl_settings`, `queue.*` prefix) |
-| R08 | Cron expression validation? | Structural regex in Zod; semantic validation by BullMQ |
+| R08 | Cron expression validation? | **Updated**: semantic validation via `cron-parser` (was regex-only — insufficient) |
+| R09 | Handler RCE prevention? | Compile-time `HANDLER_REGISTRY` map; admin selects by key; server validates against registry |
+| R10 | Cron semantic validation library? | `cron-parser` — `parseExpression()` throws on invalid expressions |
+| R11 | Execution history storage? | New `tbl_job_execution_logs` table; 90-day retention via maintenance job |
+| R12 | DLQ alert suppression? | State stored in `tbl_settings` per queue; reset when failed count drops |
+| R13 | Cross-module calls from handlers? | Add `revokeExpiredTokens` to auth barrel, `deactivateUser`/`reactivateUser` to user barrel, `getUpcomingEventsCount` to event-calendar barrel |

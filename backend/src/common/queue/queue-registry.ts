@@ -24,7 +24,7 @@ export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
     timeout: 30_000,
     backoff: { type: 'exponential', delay: 2_000 },
     removeOnComplete: 200,
-    removeOnFail: false,
+    removeOnFail: 500,
     concurrency: 10,
   },
   [QUEUES.NOTIFICATION]: {
@@ -32,7 +32,7 @@ export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
     timeout: 10_000,
     backoff: { type: 'exponential', delay: 1_000 },
     removeOnComplete: 500,
-    removeOnFail: false,
+    removeOnFail: 500,
     concurrency: 20,
   },
   [QUEUES.LOW]: {
@@ -40,7 +40,7 @@ export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
     timeout: 300_000,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: 50,
-    removeOnFail: false,
+    removeOnFail: 500,
     concurrency: 2,
   },
   [QUEUES.EVENT_CALENDAR]: {
@@ -48,7 +48,7 @@ export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
     timeout: 60_000,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: 50,
-    removeOnFail: false,
+    removeOnFail: 500,
     concurrency: 1,
   },
   [QUEUES.LIFECYCLE]: {
@@ -56,7 +56,7 @@ export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
     timeout: 300_000,
     backoff: { type: 'fixed', delay: 0 },
     removeOnComplete: 30,
-    removeOnFail: false,
+    removeOnFail: 500,
     concurrency: 1,
   },
   [QUEUES.WEBHOOK]: {
@@ -64,7 +64,7 @@ export const QUEUE_DEFAULT_CONFIGS: Record<QueueName, QueueDefaultConfig> = {
     timeout: 15_000,
     backoff: { type: 'exponential', delay: 3_000 },
     removeOnComplete: 100,
-    removeOnFail: false,
+    removeOnFail: 500,
     concurrency: 10,
   },
 } as const;

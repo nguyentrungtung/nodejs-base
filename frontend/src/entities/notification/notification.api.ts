@@ -10,10 +10,15 @@ export function useNotifications(size = 20) {
     queryKey: [...NOTIFICATIONS_KEY, 'list', size],
     queryFn: () =>
       apiClient
-        .get<{ success: boolean; data: NotificationListResult }>('/api/v1/notifications', {
+        .get<{ success: boolean; data: Notification[]; meta: { pagination: { total: number; page: number; size: number } } }>('/api/v1/notifications', {
           params: { page: 1, size },
         })
-        .then((r) => r.data.data),
+        .then((r) => ({
+          items: r.data.data,
+          total: r.data.meta?.pagination?.total ?? 0,
+          page: r.data.meta?.pagination?.page ?? 1,
+          size: r.data.meta?.pagination?.size ?? size,
+        } as NotificationListResult)),
     staleTime: 30_000,
   });
 }
@@ -53,4 +58,35 @@ export function useMarkAllAsRead() {
 
 export function invalidateNotifications(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
+}
+
+export interface NotificationPreference {
+  id: string;
+  channel: 'inapp' | 'email' | 'push' | 'sms';
+  type: string;
+  enabled: boolean;
+}
+
+export const PREFERENCES_KEY = [...NOTIFICATIONS_KEY, 'preferences'] as const;
+
+export function usePreferences() {
+  return useQuery({
+    queryKey: PREFERENCES_KEY,
+    queryFn: () =>
+      apiClient
+        .get<{ success: boolean; data: NotificationPreference[] }>('/api/v1/notifications/preferences')
+        .then((r) => r.data.data),
+    staleTime: 60_000,
+  });
+}
+
+export function useUpdatePreferences() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (preferences: Array<{ channel: string; type: string; enabled: boolean }>) =>
+      apiClient.put('/api/v1/notifications/preferences', { preferences }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: PREFERENCES_KEY });
+    },
+  });
 }

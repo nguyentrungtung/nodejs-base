@@ -4,14 +4,14 @@ import * as storageRepo from './storage.repository';
 import { getStorageAdapterForProvider } from './storage.factory';
 import { NotFoundException } from '@common/exception';
 import { HttpException } from '@common/exception/http.exception';
+import { config } from '@config/env.config';
 
-const DEFAULT_EXPIRY_DAYS = 7;
 const TOKEN_BYTES = 32; // 64 hex chars
 
 export async function createShareLink(
   fileId: string,
   createdBy: string,
-  expiryDays = DEFAULT_EXPIRY_DAYS
+  expiryDays = config.storage.shareLinkExpiryDays
 ) {
   const file = await storageRepo.findFileById(fileId);
   if (!file) throw new NotFoundException('File not found');
@@ -43,7 +43,7 @@ export async function resolveShareLink(token: string): Promise<string> {
   if (file.publicUrl) return file.publicUrl;
 
   const adapter = await getStorageAdapterForProvider(file.provider);
-  return adapter.generatePresignedUrl(file.storagePath, 3600);
+  return adapter.generatePresignedUrl(file.storagePath, config.storage.presignedUrlTtl);
 }
 
 export async function getFileShareLinks(fileId: string) {

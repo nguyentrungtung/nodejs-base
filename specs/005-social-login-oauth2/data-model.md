@@ -12,7 +12,7 @@
 | Column | Type | Notes |
 |--------|------|-------|
 | id | UUID PK | |
-| user_id | UUID FK → tbl_users | CASCADE DELETE |
+| user_id | UUID | Logical Link → tbl_users (relationMode = 'prisma', logical cleanup via DeletePipeline) |
 | provider | VARCHAR | `'google'` \| `'facebook'` |
 | provider_id | VARCHAR | Provider's user ID |
 | access_token | TEXT NULL | OAuth access token (optional storage) |

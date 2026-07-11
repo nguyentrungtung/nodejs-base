@@ -1,3 +1,12 @@
 export { ScheduledJobList } from './ui/ScheduledJobList';
 export { ScheduledJobForm } from './ui/ScheduledJobForm';
-export { useScheduledJobs, useUpdateScheduledJob, useTriggerScheduledJob } from './model/useScheduledJobs';
+export { ExecutionHistoryDrawer } from './ui/ExecutionHistoryDrawer';
+export {
+  useScheduledJobs,
+  useHandlerKeys,
+  useExecutionLogs,
+  useCreateScheduledJob,
+  useUpdateScheduledJob,
+  useDeleteScheduledJob,
+  useTriggerScheduledJob,
+} from './model/useScheduledJobs';

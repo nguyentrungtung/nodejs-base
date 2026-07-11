@@ -15,6 +15,11 @@ export type UserProfile = {
   createdAt: string;
 };
 
+export type LoginResult =
+  | { type: 'success' }
+  | { type: 'mfa'; challengeToken: string }
+  | { type: 'setup_required'; setupToken: string; message: string };
+
 let hydratePromise: Promise<void> | null = null;
 
 interface AuthState {
@@ -22,7 +27,7 @@ interface AuthState {
   permissions: string[];
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   setUser: (user: UserProfile) => void;
   setToken: (token: string, permissions: string[]) => void;
@@ -35,11 +40,19 @@ export const useAuth = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   isLoading: true,
 
-  login: async (email: string, password: string) => {
+  login: async (email: string, password: string): Promise<LoginResult> => {
     const { data } = await apiClient.post('/api/v1/auth/login', { email, password });
-    const { accessToken, user, permissions } = data.data;
+    const payload = data.data;
+    if (payload?.mfaRequired) {
+      return { type: 'mfa', challengeToken: payload.challengeToken };
+    }
+    if (payload?.requires2faSetup) {
+      return { type: 'setup_required', setupToken: payload.setupToken, message: payload.message };
+    }
+    const { accessToken, user, permissions } = payload;
     setAccessToken(accessToken);
     set({ user: user ?? null, permissions: permissions ?? [], isAuthenticated: true });
+    return { type: 'success' };
   },
 
   logout: async () => {

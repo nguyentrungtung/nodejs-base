@@ -28,7 +28,7 @@ export function TabsList({ children, className }: { children: ReactNode; classNa
   return (
     <div
       className={clsx(
-        'inline-flex items-center rounded-md bg-gray-100 p-1 gap-1',
+        'inline-flex items-center rounded-md bg-muted p-1 gap-1 text-muted-foreground',
         className,
       )}
     >
@@ -54,8 +54,8 @@ export function TabsTrigger({
       className={clsx(
         'inline-flex items-center justify-center rounded-sm px-3 py-1 text-sm font-medium transition-all',
         isActive
-          ? 'bg-white shadow-sm text-gray-900'
-          : 'text-gray-500 hover:text-gray-700',
+          ? 'bg-background shadow-sm text-foreground'
+          : 'text-muted-foreground hover:text-foreground',
         className,
       )}
     >
